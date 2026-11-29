@@ -16,19 +16,9 @@ import {
   Building2,
   ArrowRight,
   Plus,
-  Filter,
-  SlidersHorizontal,
   FileText,
-  ChevronRight,
   Award,
-  Send,
-  Eye,
   CreditCard,
-  Edit3,
-  Lock,
-  RefreshCw,
-  Ban,
-  ArrowUpDown,
   Check,
   X,
 } from "lucide-react";
@@ -46,7 +36,7 @@ import {
 } from "./data/mockData";
 
 type UserRole = "guest" | "candidate" | "employer";
-type ActiveTab = "jobs" | "candidate" | "employer";
+type ActiveTab = "jobs" | "candidate" | "employer" | "pricing";
 
 const KANBAN_ORDER: ApplicationStatus[] = [
   "received",
@@ -118,7 +108,8 @@ export default function App() {
     salaryMin: 1100000,
     salaryMax: 1400000,
     description: "",
-    requirementsText: "React és TypeScript magas szintű ismerete\nAgilis csapatmunka\nMinimum 3-4 év tapasztalat",
+    requirementsText:
+      "React és TypeScript magas szintű ismerete\nAgilis csapatmunka\nMinimum 3-4 év tapasztalat",
     packageTier: "Pro AI ATS (59 900 Ft)",
   });
 
@@ -145,6 +136,41 @@ export default function App() {
     };
     setNotifications((prev) => [newNotif, ...prev]);
     return newNotif;
+  };
+
+  // Helper: Live AI CV Pre-Test score & matched skills for any job posting
+  const computeAiPreTest = (job: JobPosting) => {
+    const existingApp = applications.find(
+      (a) => a.jobId === job.id && a.candidateId === candidateProfile.id
+    );
+    const haystack = (
+      job.title +
+      " " +
+      job.description +
+      " " +
+      job.requirements.join(" ")
+    ).toLowerCase();
+
+    const matchedSkills = candidateProfile.skills.filter((skill) => {
+      const token = skill.toLowerCase().split(" ")[0];
+      return haystack.includes(token);
+    });
+
+    const score = existingApp
+      ? existingApp.aiMatchScore
+      : Math.min(97, Math.max(68, 70 + matchedSkills.length * 6));
+
+    return {
+      score,
+      matchedSkills:
+        matchedSkills.length > 0
+          ? matchedSkills
+          : candidateProfile.skills.slice(0, 2),
+      tip:
+        score >= 88
+          ? "Kiemelkedő illeszkedés! A szakmai tapasztalatod és készségeid a jelöltek felső 10%-ába sorolnak."
+          : "Jó alap-illeszkedés. A motivációs profilodban érdemes kiemelni a releváns projekt-tapasztalatokat.",
+    };
   };
 
   // Switch demo role easily from Header
@@ -216,7 +242,9 @@ export default function App() {
       return;
     }
     if (userRole === "employer") {
-      showToast("Munkáltatói fiókból nem adhatsz be jelentkezést. Válts Munkavállalói fiókra a fejlécben!");
+      showToast(
+        "Munkáltatói fiókból nem adhatsz be jelentkezést. Válts Munkavállalói fiókra a fejlécben!"
+      );
       return;
     }
 
@@ -230,12 +258,8 @@ export default function App() {
       return;
     }
 
-    // Calculate AI Match score dynamically from candidate skills & job requirements
-    const reqText = (job.title + " " + job.requirements.join(" ")).toLowerCase();
-    const matchedSkills = candidateProfile.skills.filter((s) =>
-      reqText.includes(s.toLowerCase().split(" ")[0])
-    );
-    const calculatedScore = Math.min(97, Math.max(76, 74 + matchedSkills.length * 6));
+    const preTest = computeAiPreTest(job);
+    const calculatedScore = preTest.score;
 
     const newApp: ApplicationItem = {
       id: `app-${Date.now()}`,
@@ -255,10 +279,12 @@ export default function App() {
       aiMatchScore: calculatedScore,
       aiStrengths: [
         `${candidateProfile.experienceYears} év releváns szakmai tapasztalat (${candidateProfile.title})`,
-        `Kulcskészségek egyezése: ${candidateProfile.skills.slice(0, 4).join(", ")}`,
+        `Kulcskészségek egyezése: ${preTest.matchedSkills.join(", ")}`,
         `Hitelesített, 100%-os interjú-megbízhatóságú munkavállalói profil`,
       ],
-      aiMissingSkills: ["Specifikus belső vállalati rendszerek ismerete (onboarding során elsajátítható)"],
+      aiMissingSkills: [
+        "Specifikus belső vállalati rendszerek ismerete (onboarding során elsajátítható)",
+      ],
       aiExperienceFit: `Erős illeszkedés (${calculatedScore}%-os AI egyezés)`,
       timeline: [
         {
@@ -342,7 +368,6 @@ export default function App() {
       ? `${reasonLabel} Megjegyzés: „${reportCustomNote.trim()}”`
       : reasonLabel;
 
-    // 1. Update application status to "no_show"
     setApplications((prev) =>
       prev.map((a) =>
         a.id === reportModalApp.id
@@ -366,7 +391,6 @@ export default function App() {
       )
     );
 
-    // 2. Reduce employer company reliability rate across their job postings
     if (job) {
       setJobs((prev) =>
         prev.map((j) =>
@@ -381,7 +405,6 @@ export default function App() {
       );
     }
 
-    // 3. Send notification & simulated email
     pushNotification({
       recipientRole: "employer",
       recipientName: `${job?.company ?? "Munkáltató"} Vezetőség & HR`,
@@ -394,7 +417,9 @@ export default function App() {
 
     setReportModalApp(null);
     setReportCustomNote("");
-    showToast("Bejelentés rögzítve! A cég megbízhatósági mutatója frissült és értesítést küldtünk.");
+    showToast(
+      "Bejelentés rögzítve! A cég megbízhatósági mutatója frissült és értesítést küldtünk."
+    );
   };
 
   // HR changes candidate status (via Kanban drag-drop or button click)
@@ -463,7 +488,9 @@ export default function App() {
   // HR marks Candidate as No-Show
   const handleEmployerMarkCandidateNoShow = (app: ApplicationItem) => {
     const job = jobs.find((j) => j.id === app.jobId);
-    const warningText = `⚠️ Nem jelzett vissza és nem jelent meg az interjún (${job?.company ?? "HR"} – 2026.11.29.)`;
+    const warningText = `⚠️ Nem jelzett vissza és nem jelent meg az interjún (${
+      job?.company ?? "HR"
+    } – 2026.11.29.)`;
 
     setApplications((prev) =>
       prev.map((a) =>
@@ -681,11 +708,11 @@ export default function App() {
             </button>
 
             {/* Primary Navigation */}
-            <nav className="flex items-center gap-1.5 rounded-xl bg-white/10 p-1">
+            <nav className="flex flex-wrap items-center gap-1 rounded-xl bg-white/10 p-1">
               <button
                 type="button"
                 onClick={() => setActiveTab("jobs")}
-                className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs sm:text-sm font-semibold transition cursor-pointer ${
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm font-semibold transition cursor-pointer ${
                   activeTab === "jobs"
                     ? "bg-[#D1E2DC] text-[#1C352D] shadow-sm"
                     : "text-white/85 hover:bg-white/10"
@@ -700,7 +727,7 @@ export default function App() {
                   if (userRole === "guest") setUserRole("candidate");
                   setActiveTab("candidate");
                 }}
-                className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs sm:text-sm font-semibold transition cursor-pointer ${
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm font-semibold transition cursor-pointer ${
                   activeTab === "candidate"
                     ? "bg-[#D1E2DC] text-[#1C352D] shadow-sm"
                     : "text-white/85 hover:bg-white/10"
@@ -715,7 +742,7 @@ export default function App() {
                   if (userRole === "guest") setUserRole("employer");
                   setActiveTab("employer");
                 }}
-                className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs sm:text-sm font-semibold transition cursor-pointer ${
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm font-semibold transition cursor-pointer ${
                   activeTab === "employer"
                     ? "bg-[#D1E2DC] text-[#1C352D] shadow-sm"
                     : "text-white/85 hover:bg-white/10"
@@ -724,14 +751,26 @@ export default function App() {
                 <Building2 className="h-4 w-4" />
                 <span>Munkáltatói / HR ATS</span>
               </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("pricing")}
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm font-semibold transition cursor-pointer ${
+                  activeTab === "pricing"
+                    ? "bg-[#D1E2DC] text-[#1C352D] shadow-sm"
+                    : "text-white/85 hover:bg-white/10"
+                }`}
+              >
+                <Award className="h-4 w-4" />
+                <span>Munkáltatóknak & Árak</span>
+              </button>
             </nav>
 
             {/* Right controls: Demo Switcher + Notifications Bell */}
             <div className="flex items-center gap-2.5">
               {/* Demo Account Switcher Pill */}
               <div className="flex items-center rounded-xl bg-black/25 p-1 border border-[#4A7C6F]/50">
-                <span className="px-2 text-[10px] font-bold uppercase tracking-wider text-[#D1E2DC] hidden md:inline">
-                  Demo fiók váltó:
+                <span className="px-2 text-[10px] font-bold uppercase tracking-wider text-[#D1E2DC] hidden xl:inline">
+                  Demo fiók:
                 </span>
                 <button
                   type="button"
@@ -937,9 +976,9 @@ export default function App() {
                   </h1>
                   <p className="text-base sm:text-lg text-[#D1E2DC]/90 max-w-2xl leading-relaxed">
                     A ClearJobon minden álláshirdetés mellett nyilvános a munkáltató{" "}
-                    <strong className="text-white">átlagos válaszadási ideje</strong> és{" "}
-                    <strong className="text-white">megbízhatósági rátája</strong>. Ha bármelyik fél
-                    nem jelenik meg az interjún vagy nem jelez vissza, a rendszer rögzíti.
+                    <strong className="text-white">átlagos válaszadási ideje</strong>, a{" "}
+                    <strong className="text-white">megbízhatósági rátája</strong> és a{" "}
+                    <strong className="text-white">saját AI illeszkedési előteszted</strong>.
                   </p>
                 </div>
 
@@ -1056,12 +1095,16 @@ export default function App() {
                   Nyitott, garantált visszajelzésű pozíciók ({filteredJobs.length})
                 </h2>
                 <p className="text-sm text-[#64748B]">
-                  Kattints bármelyik hirdetésre a részletekhez és az 1-kattintásos jelentkezéshez.
+                  Kattints bármelyik hirdetésre az AI Önéletrajz-Előteszthez és az 1-kattintásos
+                  jelentkezéshez.
                 </p>
               </div>
               <div className="flex items-center gap-2 text-xs text-[#4A7C6F] font-semibold bg-[#D1E2DC]/60 px-3.5 py-2 rounded-xl">
-                <ShieldCheck className="h-4 w-4" />
-                <span>Publikus bérsáv és valós idejű céges megbízhatósági mutató minden kártyán</span>
+                <Sparkles className="h-4 w-4" />
+                <span>
+                  ÚJ: Minden hirdetésen látod az előzetes AI illeszkedési pontszámodat még
+                  jelentkezés előtt!
+                </span>
               </div>
             </div>
 
@@ -1071,6 +1114,7 @@ export default function App() {
                   (a) => a.jobId === job.id && a.candidateId === candidateProfile.id
                 );
                 const isHighReliability = job.reliabilityRate >= 90;
+                const aiPreTest = computeAiPreTest(job);
 
                 return (
                   <article
@@ -1083,17 +1127,22 @@ export default function App() {
                     }`}
                   >
                     <div>
-                      {/* Top row: Company avatar + Reliability Badge */}
+                      {/* Top row: Company avatar + Status / AI Pre-Test Badge */}
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="flex items-center gap-3.5">
                           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#1C352D] text-[#D1E2DC] font-display font-bold text-base">
                             {job.companyLogoText}
                           </div>
                           <div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <span className="text-xs font-bold uppercase tracking-wider text-[#4A7C6F]">
                                 {job.company}
                               </span>
+                              {isHighReliability && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-[#15803D]/10 px-2 py-0.5 text-[10px] font-bold text-[#15803D]">
+                                  ✓ Hitelesített Transzparens Cég
+                                </span>
+                              )}
                               <span className="text-xs text-[#64748B]">· {job.postedAt}</span>
                             </div>
                             <h3 className="font-display text-lg font-extrabold text-[#1C352D] group-hover:text-[#4A7C6F] transition">
@@ -1102,21 +1151,28 @@ export default function App() {
                           </div>
                         </div>
 
-                        {job.isClosed ? (
-                          <span className="rounded-full bg-[#64748B]/15 px-3 py-1 text-xs font-bold text-[#64748B]">
-                            Pozíció betöltve / Lezárult
-                          </span>
-                        ) : myApp ? (
-                          <span
-                            className={`rounded-full px-3 py-1 text-xs font-bold border ${
-                              STATUS_CONFIG[myApp.status].bgClass
-                            } ${STATUS_CONFIG[myApp.status].textClass} ${
-                              STATUS_CONFIG[myApp.status].borderClass
-                            }`}
-                          >
-                            Jelentkeztél: {STATUS_CONFIG[myApp.status].shortLabel}
-                          </span>
-                        ) : null}
+                        <div className="flex flex-col items-end gap-1.5">
+                          {job.isClosed ? (
+                            <span className="rounded-full bg-[#64748B]/15 px-3 py-1 text-xs font-bold text-[#64748B]">
+                              Pozíció betöltve / Lezárult
+                            </span>
+                          ) : myApp ? (
+                            <span
+                              className={`rounded-full px-3 py-1 text-xs font-bold border ${
+                                STATUS_CONFIG[myApp.status].bgClass
+                              } ${STATUS_CONFIG[myApp.status].textClass} ${
+                                STATUS_CONFIG[myApp.status].borderClass
+                              }`}
+                            >
+                              Jelentkeztél: {STATUS_CONFIG[myApp.status].shortLabel}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#D1E2DC] border border-[#4A7C6F]/40 px-3 py-1 text-xs font-extrabold text-[#1C352D]">
+                              <Sparkles className="h-3.5 w-3.5 text-[#4A7C6F]" />
+                              <span>AI Előteszt: {aiPreTest.score}% egyezés</span>
+                            </span>
+                          )}
+                        </div>
                       </div>
 
                       {/* Tags: Location, Mode, Level, Salary */}
@@ -1172,13 +1228,102 @@ export default function App() {
                       </div>
 
                       <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1C352D] group-hover:text-[#4A7C6F]">
-                        <span>Részletek & Jelentkezés</span>
+                        <span>AI Előteszt & Jelentkezés</span>
                         <ArrowRight className="h-4 w-4" />
                       </span>
                     </div>
                   </article>
                 );
               })}
+            </div>
+          </section>
+
+          {/* ── COMPARISON SECTION: HAGYOMÁNYOS ÁLLÁSPORTÁLOK VS. CLEARJOB ── */}
+          <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pb-12">
+            <div className="rounded-3xl bg-white p-6 sm:p-10 shadow-xs border border-[#DCE7E2] space-y-6">
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <span className="rounded-full bg-[#D1E2DC] px-3 py-1 text-xs font-bold uppercase tracking-wider text-[#1C352D]">
+                    Miért váltanak a jelöltek és a cégek a ClearJobra?
+                  </span>
+                  <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[#1C352D] mt-2">
+                    Hagyományos állásportálok vs. ClearJob Transzparens ATS
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("pricing")}
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#1C352D] hover:bg-[#4A7C6F] px-5 py-2.5 text-xs font-bold text-white transition cursor-pointer"
+                >
+                  <span>Munkáltatói csomagok és árak megtekintése</span>
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                  <thead>
+                    <tr className="border-b-2 border-[#DCE7E2] text-[#1C352D]">
+                      <th className="py-3.5 px-4 font-display font-extrabold">Szempont</th>
+                      <th className="py-3.5 px-4 font-display font-bold text-[#64748B]">
+                        Hagyományos állásportálok
+                      </th>
+                      <th className="py-3.5 px-4 font-display font-extrabold text-[#1C352D] bg-[#D1E2DC]/40 rounded-t-xl">
+                        ✦ ClearJob.hu (Transzparens ATS & AI)
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F3F6F4]">
+                    <tr>
+                      <td className="py-3.5 px-4 font-bold">Mi történik a jelentkezés után?</td>
+                      <td className="py-3.5 px-4 text-[#64748B]">
+                        „Fekete lyuk” — a pályázók 72%-a soha nem kap választ
+                      </td>
+                      <td className="py-3.5 px-4 font-semibold text-[#15803D] bg-[#D1E2DC]/20">
+                        ✓ Valós idejű, 5 lépcsős folyamatkövető + vállalt válaszidő
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="py-3.5 px-4 font-bold">Elutasítás módja</td>
+                      <td className="py-3.5 px-4 text-[#64748B]">
+                        Teljes csend (ghosting) vagy üres sablonüzenet hónapok múlva
+                      </td>
+                      <td className="py-3.5 px-4 font-semibold text-[#15803D] bg-[#D1E2DC]/20">
+                        ✓ Kötelező, építő szakmai HR indoklás és azonnali értesítés
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="py-3.5 px-4 font-bold">
+                        Elmaradt interjúk (No-show) kezelése
+                      </td>
+                      <td className="py-3.5 px-4 text-[#64748B]">
+                        Nincs következménye sem a munkáltatóra, sem a pályázóra nézve
+                      </td>
+                      <td className="py-3.5 px-4 font-semibold text-[#15803D] bg-[#D1E2DC]/20">
+                        ✓ Kétoldalú „Nem jelent meg” jegyzőkönyv & Nyilvános Megbízhatósági ráta (%)
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="py-3.5 px-4 font-bold">HR előszűrés & ATS rendszer</td>
+                      <td className="py-3.5 px-4 text-[#64748B]">
+                        Ömlesztett e-mailek vagy drága, külön előfizetéses ATS szoftver
+                      </td>
+                      <td className="py-3.5 px-4 font-semibold text-[#15803D] bg-[#D1E2DC]/20">
+                        ✓ Beépített Vizuális Kanban ATS + 0–100% AI Egyezési Pontszám
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="py-3.5 px-4 font-bold">Hirdetési díj munkáltatóknak</td>
+                      <td className="py-3.5 px-4 text-[#64748B]">
+                        150 000 – 350 000 Ft / álláshirdetés (ATS nélkül)
+                      </td>
+                      <td className="py-3.5 px-4 font-extrabold text-[#1C352D] bg-[#D1E2DC]/40 rounded-b-xl">
+                        ✓ 29 900 Ft-tól (teljes Kanban ATS és AI előszűréssel együtt!)
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             </div>
           </section>
         </main>
@@ -1456,8 +1601,8 @@ export default function App() {
                     <details className="group rounded-2xl bg-[#F3F6F4] p-4 border border-[#DCE7E2]">
                       <summary className="flex items-center justify-between text-xs font-bold text-[#1C352D] cursor-pointer">
                         <span>
-                          🕒 Teljes, módosíthatatlan státusznapló megtekintése ({app.timeline.length}{" "}
-                          esemény)
+                          🕒 Teljes, módosíthatatlan státusznapló megtekintése (
+                          {app.timeline.length} esemény)
                         </span>
                         <span className="text-[#4A7C6F] group-open:rotate-90 transition">→</span>
                       </summary>
@@ -1740,7 +1885,8 @@ export default function App() {
                     const count = applications.filter((a) => a.jobId === j.id).length;
                     return (
                       <option key={j.id} value={j.id}>
-                        {j.title} ({j.company}) — {count} jelentkező {j.isClosed ? "[LEZÁRVA]" : ""}
+                        {j.title} ({j.company}) — {count} jelentkező{" "}
+                        {j.isClosed ? "[LEZÁRVA]" : ""}
                       </option>
                     );
                   })}
@@ -2150,10 +2296,193 @@ export default function App() {
       )}
 
       {/* ===================================================================== */}
+      {/* 4. TAB: MUNKÁLTATÓKNAK & ÁRAK + HITELESÍTETT MUNKÁLTATÓI BADGE          */}
+      {/* ===================================================================== */}
+      {activeTab === "pricing" && (
+        <main className="flex-1 mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-10 space-y-12">
+          <div className="text-center max-w-3xl mx-auto space-y-3">
+            <span className="rounded-full bg-[#D1E2DC] px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-[#1C352D]">
+              Átlátható Munkáltatói Csomagok · Rejtett költségek nélkül
+            </span>
+            <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-[#1C352D]">
+              Hirdess ott, ahol a jelöltek{" "}
+              <span className="text-[#4A7C6F]">megbíznak a visszajelzésedben</span>.
+            </h1>
+            <p className="text-sm sm:text-base text-[#64748B]">
+              A hagyományos állásportálok 150–350 ezer forintos hirdetési díja helyett a ClearJobon
+              a hirdetés mellé ajándékba kapod a teljes vizuális Kanban ATS-t és az AI előszűrőt.
+            </p>
+          </div>
+
+          {/* 3 Pricing Cards */}
+          <div className="grid gap-6 lg:grid-cols-3">
+            {[
+              {
+                tier: "Start Transzparens (29 900 Ft)",
+                name: "Start Transzparens",
+                price: "29 900 Ft",
+                unit: "/ álláshirdetés (30 nap)",
+                badge: "KKV-knak ideális",
+                featured: false,
+                features: [
+                  "30 napos kiemelt megjelenés a publikus állásbörzén",
+                  "Vizuális Kanban jelentkezőkezelő (ATS) tábla",
+                  "Valós idejű státuszkövetés és automatikus e-mail értesítők",
+                  "Kötelező HR visszajelzési sablonok és „Pozíció betöltve” tömeges zárás",
+                ],
+              },
+              {
+                tier: "Pro AI ATS (59 900 Ft)",
+                name: "Pro AI ATS",
+                price: "59 900 Ft",
+                unit: "/ álláshirdetés (45 nap)",
+                badge: "Legnépszerűbb választás",
+                featured: true,
+                features: [
+                  "Minden a Start csomagból + 45 napos megjelenés",
+                  "🤖 AI Egyezési Pontszám (0–100%) minden beérkező önéletrajzra",
+                  "🤖 AI Jelölt Összefoglaló (erősségek, hiányzó készségek, rangsorolás)",
+                  "📅 Beépített interjú-időpontfoglaló naptár és „Nem jelent meg” védelem",
+                  "🏅 „Hitelesített Transzparens Munkáltató” jelvény a cégprofilodon",
+                ],
+              },
+              {
+                tier: "Enterprise (119 000 Ft)",
+                name: "Enterprise Korlátlan",
+                price: "119 000 Ft",
+                unit: "/ hó (akár 5 aktív hirdetés)",
+                badge: "Növekvő csapatoknak",
+                featured: false,
+                features: [
+                  "Akár 5 párhuzamosan futó aktív álláshirdetés",
+                  "Korlátlan AI CV-előszűrés és okos jelöltrangsorolás",
+                  "Több HR-es / szakmai vezető egyidejű hozzáférése",
+                  "Beágyazható „Hitelesített Transzparens Munkáltató” widget a saját karrieroldaladra",
+                ],
+              },
+            ].map((pkg) => (
+              <div
+                key={pkg.name}
+                className={`rounded-3xl p-7 flex flex-col justify-between border transition ${
+                  pkg.featured
+                    ? "bg-[#1C352D] text-white border-[#1C352D] shadow-2xl scale-[1.02]"
+                    : "bg-white text-[#1C352D] border-[#DCE7E2] shadow-xs"
+                }`}
+              >
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <span
+                      className={`rounded-full px-3 py-1 text-xs font-bold ${
+                        pkg.featured
+                          ? "bg-[#D1E2DC] text-[#1C352D]"
+                          : "bg-[#F3F6F4] text-[#4A7C6F]"
+                      }`}
+                    >
+                      {pkg.badge}
+                    </span>
+                  </div>
+                  <h3 className="font-display text-2xl font-extrabold">{pkg.name}</h3>
+                  <div>
+                    <span className="font-display text-4xl font-extrabold">{pkg.price}</span>
+                    <span
+                      className={`text-xs ml-1.5 ${
+                        pkg.featured ? "text-[#D1E2DC]" : "text-[#64748B]"
+                      }`}
+                    >
+                      {pkg.unit}
+                    </span>
+                  </div>
+
+                  <ul className="space-y-2.5 pt-4 border-t border-current/10 text-xs sm:text-sm">
+                    {pkg.features.map((f, i) => (
+                      <li key={i} className="flex items-start gap-2">
+                        <CheckCircle2
+                          className={`h-4 w-4 shrink-0 mt-0.5 ${
+                            pkg.featured ? "text-[#D1E2DC]" : "text-[#15803D]"
+                          }`}
+                        />
+                        <span>{f}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUserRole("employer");
+                    setEditingJob(null);
+                    setJobForm((prev) => ({ ...prev, packageTier: pkg.tier }));
+                    setJobModalOpen(true);
+                  }}
+                  className={`mt-8 w-full rounded-2xl py-3.5 text-xs sm:text-sm font-extrabold transition cursor-pointer ${
+                    pkg.featured
+                      ? "bg-[#D1E2DC] text-[#1C352D] hover:bg-white"
+                      : "bg-[#1C352D] text-white hover:bg-[#4A7C6F]"
+                  }`}
+                >
+                  Csomag kiválasztása & Hirdetés feladása →
+                </button>
+              </div>
+            ))}
+          </div>
+
+          {/* Certified Transparent Employer Badge Showcase */}
+          <div className="rounded-3xl bg-white p-8 shadow-xs border border-[#DCE7E2] grid gap-8 lg:grid-cols-12 items-center">
+            <div className="lg:col-span-7 space-y-3">
+              <span className="rounded-full bg-[#15803D]/12 px-3 py-1 text-xs font-bold text-[#15803D]">
+                🏅 Ingyenes Employer Branding Eszköz
+              </span>
+              <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[#1C352D]">
+                „Hitelesített Transzparens Munkáltató” Tanúsítvány
+              </h2>
+              <p className="text-sm text-[#1C352D]/80 leading-relaxed">
+                Amelyik vállalat a ClearJobon 90% feletti Megbízhatósági rátát tart fenn (időben
+                visszajelez a pályázóknak és megjelenik minden egyeztetett interjún), megkapja a
+                hivatalos, élőben frissülő **ClearJob Transzparencia Tanúsítványt**, amelyet a
+                saját weboldalába és LinkedIn oldalába is beágyazhat.
+              </p>
+            </div>
+
+            <div className="lg:col-span-5">
+              <div className="rounded-2xl bg-gradient-to-br from-[#1C352D] to-[#284B40] p-6 text-white shadow-xl border-2 border-[#D1E2DC]/40 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <ShieldCheck className="h-7 w-7 text-[#D1E2DC]" />
+                    <div>
+                      <div className="text-[10px] font-bold uppercase tracking-widest text-[#D1E2DC]">
+                        ClearJob.hu Hitelesített Partner
+                      </div>
+                      <div className="font-display text-base font-extrabold">
+                        GreenTech Solutions Kft.
+                      </div>
+                    </div>
+                  </div>
+                  <span className="rounded-xl bg-[#15803D] px-3 py-1 text-sm font-extrabold">
+                    98%
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/15 text-xs">
+                  <div>
+                    <span className="text-[#D1E2DC]/75 block text-[10px]">Átlagos válaszidő</span>
+                    <strong>1,2 munkanap</strong>
+                  </div>
+                  <div>
+                    <span className="text-[#D1E2DC]/75 block text-[10px]">Visszajelzési garancia</span>
+                    <strong>100% (0 elmaradt interjú)</strong>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </main>
+      )}
+
+      {/* ===================================================================== */}
       {/* MODALS                                                                */}
       {/* ===================================================================== */}
 
-      {/* 1. JOB DETAIL & 1-CLICK APPLICATION MODAL */}
+      {/* 1. JOB DETAIL, AI CV PRE-TEST & 1-CLICK APPLICATION MODAL */}
       {selectedJobDetail && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
           <div className="w-full max-w-2xl rounded-3xl bg-white shadow-2xl border border-[#DCE7E2] overflow-hidden my-8">
@@ -2179,7 +2508,7 @@ export default function App() {
               </button>
             </div>
 
-            <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
+            <div className="p-6 space-y-5 max-h-[78vh] overflow-y-auto">
               <div className="flex flex-wrap gap-2">
                 <span className="rounded-xl bg-[#D1E2DC] px-3 py-1.5 text-xs font-extrabold text-[#1C352D]">
                   💰 {selectedJobDetail.salaryRange}
@@ -2191,6 +2520,40 @@ export default function App() {
                   🎓 {selectedJobDetail.experienceLevel} szint
                 </span>
               </div>
+
+              {/* AI CV Pre-Test Box before applying */}
+              {(() => {
+                const pre = computeAiPreTest(selectedJobDetail);
+                return (
+                  <div className="rounded-2xl bg-[#D1E2DC]/45 border border-[#4A7C6F]/40 p-4 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#1C352D]">
+                        <Sparkles className="h-4 w-4 text-[#4A7C6F]" />
+                        <span>
+                          AI Önéletrajz-Előteszt ({candidateProfile.name} profilja alapján)
+                        </span>
+                      </div>
+                      <span className="rounded-full bg-[#1C352D] px-3 py-1 text-xs font-extrabold text-[#D1E2DC]">
+                        Előzetes AI Egyezés: {pre.score}%
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#1C352D]/85">{pre.tip}</p>
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      <span className="text-[11px] font-bold text-[#4A7C6F]">
+                        Egyező készségeid:
+                      </span>
+                      {pre.matchedSkills.map((sk) => (
+                        <span
+                          key={sk}
+                          className="rounded-lg bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#15803D] border border-[#15803D]/25"
+                        >
+                          ✓ {sk}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
 
               <p className="text-sm text-[#1C352D]/85 leading-relaxed">
                 {selectedJobDetail.description}
@@ -2377,9 +2740,7 @@ export default function App() {
                   onChange={() => setReportReasonType("no_feedback")}
                   className="mt-0.5"
                 />
-                <span>
-                  A munkáltató nem jelzett vissza a hirdetésben vállalt határidőig
-                </span>
+                <span>A munkáltató nem jelzett vissza a hirdetésben vállalt határidőig</span>
               </label>
             </div>
 
@@ -2572,9 +2933,7 @@ export default function App() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-[#1C352D] mb-1">
-                  Helyszín *
-                </label>
+                <label className="block text-xs font-bold text-[#1C352D] mb-1">Helyszín *</label>
                 <input
                   type="text"
                   required
@@ -2653,7 +3012,9 @@ export default function App() {
             <div className="rounded-2xl bg-[#F3F6F4] p-4 border border-[#DCE7E2] space-y-2.5">
               <div className="flex items-center gap-2 text-xs font-bold text-[#1C352D]">
                 <CreditCard className="h-4 w-4 text-[#4A7C6F]" />
-                <span>Hirdetési csomag kiválasztása (Szimulált fizetés és azonnali közzététel)</span>
+                <span>
+                  Hirdetési csomag kiválasztása (Szimulált fizetés és azonnali közzététel)
+                </span>
               </div>
               <div className="grid gap-2.5 sm:grid-cols-3">
                 {[
@@ -2721,4 +3082,3 @@ export default function App() {
     </div>
   );
 }
-
