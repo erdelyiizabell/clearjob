@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import {
   Briefcase,
   Search,
@@ -31,14 +31,31 @@ import {
   ApplicationItem,
   ApplicationStatus,
   CandidateProfile,
-  INITIAL_APPLICATIONS,
-  INITIAL_CANDIDATE_PROFILE,
-  INITIAL_JOBS,
-  INITIAL_NOTIFICATIONS,
   JobPosting,
   NotificationLog,
   STATUS_CONFIG,
 } from "./data/mockData";
+import type { Session } from "@supabase/supabase-js";
+import { supabase } from "./lib/supabase";
+import {
+  APP_SELECT,
+  JOB_SELECT,
+  appToRow,
+  candidateToProfileRow,
+  fetchApplications,
+  fetchJobs,
+  fetchNotifications,
+  fetchProfile,
+  insertNotifications,
+  jobToRow,
+  profileToCandidate,
+  rowToApp,
+  rowToJob,
+  rowToNotif,
+  translateAuthError,
+  uploadCv,
+  cvNameFromPath,
+} from "./lib/db";
 
 type UserRole = "guest" | "candidate" | "employer";
 type ActiveTab = "jobs" | "candidate" | "employer" | "pricing";
@@ -51,12 +68,29 @@ interface EmployerAccount {
   feedbackGuaranteeDays: number;
 }
 
-const DEFAULT_EMPLOYER_ACCOUNT: EmployerAccount = {
-  name: "Szabó Gábor",
-  email: "hr@greentech-demo.hu",
-  company: "GreenTech Solutions Kft.",
-  logoText: "GT",
+const EMPTY_EMPLOYER_ACCOUNT: EmployerAccount = {
+  name: "",
+  email: "",
+  company: "",
+  logoText: "",
   feedbackGuaranteeDays: 3,
+};
+
+const EMPTY_CANDIDATE_PROFILE: CandidateProfile = {
+  id: "",
+  name: "",
+  title: "",
+  email: "",
+  phone: "",
+  location: "",
+  experienceYears: 0,
+  expectedSalary: "",
+  skills: [],
+  bio: "",
+  cvFileName: "Nincs feltöltött önéletrajz",
+  reliabilityBadge: "100% Megbízható Jelölt",
+  internalWarnings: [],
+  experienceHistory: [],
 };
 
 const KANBAN_ORDER: ApplicationStatus[] = [
@@ -69,59 +103,24 @@ const KANBAN_ORDER: ApplicationStatus[] = [
   "no_show",
 ];
 
-const STORAGE_KEYS = {
-  JOBS: "clearjob_jobs_v1",
-  APPS: "clearjob_apps_v1",
-  CANDIDATE: "clearjob_candidate_v1",
-  EMPLOYER: "clearjob_employer_v1",
-  NOTIFS: "clearjob_notifs_v1",
-  ROLE: "clearjob_role_v1",
-};
-
-function loadFromStorage<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
 export default function App() {
-  // Persistent Core Data State
-  const [userRole, setUserRole] = useState<UserRole>(() =>
-    loadFromStorage<UserRole>(STORAGE_KEYS.ROLE, "candidate")
-  );
+  // Auth + Core Data State (Supabase)
+  const [session, setSession] = useState<Session | null>(null);
+  const uid = session?.user.id ?? null;
+  const [userRole, setUserRole] = useState<UserRole>("guest");
+  const [profileLoaded, setProfileLoaded] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>("jobs");
-  const [jobs, setJobs] = useState<JobPosting[]>(() =>
-    loadFromStorage<JobPosting[]>(STORAGE_KEYS.JOBS, INITIAL_JOBS)
-  );
-  const [applications, setApplications] = useState<ApplicationItem[]>(() =>
-    loadFromStorage<ApplicationItem[]>(STORAGE_KEYS.APPS, INITIAL_APPLICATIONS)
-  );
-  const [candidateProfile, setCandidateProfile] = useState<CandidateProfile>(() =>
-    loadFromStorage<CandidateProfile>(STORAGE_KEYS.CANDIDATE, INITIAL_CANDIDATE_PROFILE)
-  );
-  const [employerAccount, setEmployerAccount] = useState<EmployerAccount>(() =>
-    loadFromStorage<EmployerAccount>(STORAGE_KEYS.EMPLOYER, DEFAULT_EMPLOYER_ACCOUNT)
-  );
-  const [notifications, setNotifications] = useState<NotificationLog[]>(() =>
-    loadFromStorage<NotificationLog[]>(STORAGE_KEYS.NOTIFS, INITIAL_NOTIFICATIONS)
-  );
+  const [jobs, setJobs] = useState<JobPosting[]>([]);
+  const [jobsLoading, setJobsLoading] = useState(true);
+  const [applications, setApplications] = useState<ApplicationItem[]>([]);
+  const [candidateProfile, setCandidateProfile] =
+    useState<CandidateProfile>(EMPTY_CANDIDATE_PROFILE);
+  const [employerAccount, setEmployerAccount] = useState<EmployerAccount>(EMPTY_EMPLOYER_ACCOUNT);
+  const [notifications, setNotifications] = useState<NotificationLog[]>([]);
 
-  // Sync changes to localStorage
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEYS.ROLE, JSON.stringify(userRole));
-      localStorage.setItem(STORAGE_KEYS.JOBS, JSON.stringify(jobs));
-      localStorage.setItem(STORAGE_KEYS.APPS, JSON.stringify(applications));
-      localStorage.setItem(STORAGE_KEYS.CANDIDATE, JSON.stringify(candidateProfile));
-      localStorage.setItem(STORAGE_KEYS.EMPLOYER, JSON.stringify(employerAccount));
-      localStorage.setItem(STORAGE_KEYS.NOTIFS, JSON.stringify(notifications));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [userRole, jobs, applications, candidateProfile, employerAccount, notifications]);
+  const loadedUidRef = useRef<string | null>(null);
+  const skipProfileSaveRef = useRef(true);
+  const regCvFileRef = useRef<File | null>(null);
 
   // Auth Modal State (Login vs Register, Candidate vs Employer)
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -130,6 +129,9 @@ export default function App() {
     "candidate"
   );
   const [pendingApplyJob, setPendingApplyJob] = useState<JobPosting | null>(null);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authInfo, setAuthInfo] = useState<string | null>(null);
 
   // Login Form
   const [loginEmail, setLoginEmail] = useState("");
@@ -140,11 +142,11 @@ export default function App() {
   const [regEmail, setRegEmail] = useState("");
   const [regPassword, setRegPassword] = useState("");
   // Candidate specific reg fields
-  const [regTitle, setRegTitle] = useState("Product Designer / Frontend Fejlesztő");
-  const [regExpYears, setRegExpYears] = useState(4);
-  const [regSalary, setRegSalary] = useState("Bruttó 1 000 000 – 1 250 000 Ft");
-  const [regSkillsText, setRegSkillsText] = useState("Figma, React, TypeScript, Tailwind CSS, UX Kutatás");
-  const [regCvFileName, setRegCvFileName] = useState("Oneletrajz_2026.pdf");
+  const [regTitle, setRegTitle] = useState("");
+  const [regExpYears, setRegExpYears] = useState(0);
+  const [regSalary, setRegSalary] = useState("");
+  const [regSkillsText, setRegSkillsText] = useState("");
+  const [regCvFileName, setRegCvFileName] = useState("Nincs kiválasztva");
   // Employer specific reg fields
   const [regCompanyName, setRegCompanyName] = useState("");
   const [regGuaranteeDays, setRegGuaranteeDays] = useState(3);
@@ -167,7 +169,7 @@ export default function App() {
   const [reportCustomNote, setReportCustomNote] = useState("");
 
   // Employer / HR ATS state
-  const [selectedEmployerJobId, setSelectedEmployerJobId] = useState<string>("job-1");
+  const [selectedEmployerJobId, setSelectedEmployerJobId] = useState<string>("");
   const [employerViewMode, setEmployerViewMode] = useState<"kanban" | "ai_list" | "jobs_manage">(
     "kanban"
   );
@@ -199,7 +201,7 @@ export default function App() {
     packageTier: "Pro AI ATS (59 900 Ft)",
   });
 
-  // Notifications Drawer & Simulated Email Preview Modal
+  // Notifications Drawer & Email Preview Modal
   const [notifDrawerOpen, setNotifDrawerOpen] = useState(false);
   const [previewEmailNotif, setPreviewEmailNotif] = useState<NotificationLog | null>(null);
   const [toastBanner, setToastBanner] = useState<string | null>(null);
@@ -211,34 +213,231 @@ export default function App() {
     }, 4500);
   };
 
+  // Insert notification rows (→ DB webhook → e-mail). Local list only shows own notifications.
   const pushNotification = (
-    notif: Omit<NotificationLog, "id" | "createdAt" | "read">
+    notif: Omit<NotificationLog, "id" | "createdAt" | "read">,
+    recipientIds: (string | null | undefined)[]
   ) => {
-    const newNotif: NotificationLog = {
-      ...notif,
-      id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      createdAt: "Épp most",
-      read: false,
-    };
-    setNotifications((prev) => [newNotif, ...prev]);
-    return newNotif;
+    const ids = Array.from(new Set(recipientIds.filter((x): x is string => !!x)));
+    void insertNotifications(
+      ids.map((id) => ({
+        recipient_id: id,
+        subject: notif.subject,
+        message: notif.message,
+        email_body: notif.emailBodyHtml,
+        type: notif.type,
+      }))
+    );
+    if (uid && ids.includes(uid)) {
+      setNotifications((prev) => [
+        { ...notif, id: `local-${Date.now()}`, createdAt: "Épp most", read: false },
+        ...prev,
+      ]);
+    }
   };
 
-  // Reset demo data to factory defaults
-  const handleResetDemoData = () => {
-    localStorage.removeItem(STORAGE_KEYS.JOBS);
-    localStorage.removeItem(STORAGE_KEYS.APPS);
-    localStorage.removeItem(STORAGE_KEYS.CANDIDATE);
-    localStorage.removeItem(STORAGE_KEYS.EMPLOYER);
-    localStorage.removeItem(STORAGE_KEYS.NOTIFS);
-    setJobs(INITIAL_JOBS);
-    setApplications(INITIAL_APPLICATIONS);
-    setCandidateProfile(INITIAL_CANDIDATE_PROFILE);
-    setEmployerAccount(DEFAULT_EMPLOYER_ACCOUNT);
-    setNotifications(INITIAL_NOTIFICATIONS);
-    setUserRole("candidate");
+  // ---------- AUTH / DATA LOADING ----------
+  const resetUserState = () => {
+    setUserRole("guest");
+    setProfileLoaded(false);
+    setApplications([]);
+    setNotifications([]);
+    skipProfileSaveRef.current = true;
+    setCandidateProfile(EMPTY_CANDIDATE_PROFILE);
+    setEmployerAccount(EMPTY_EMPLOYER_ACCOUNT);
+  };
+
+  const loadUserData = async (s: Session) => {
+    const u = s.user;
+    let p = await fetchProfile(u.id);
+    if (!p) {
+      showToast("A profilod nem található. Kérjük, vedd fel a kapcsolatot az ügyfélszolgálattal.");
+      return;
+    }
+    const meta = (u.user_metadata ?? {}) as Record<string, unknown>;
+
+    // Regisztrációkor megadott jelölti extra mezők mentése (egyszer, ha még üres)
+    if (p.role === "candidate" && !p.title && typeof meta.title === "string" && meta.title) {
+      const patch = {
+        title: meta.title,
+        experience_years: Number(meta.experience_years) || 0,
+        expected_salary: String(meta.expected_salary ?? ""),
+        skills: Array.isArray(meta.skills) ? (meta.skills as string[]) : [],
+        bio: String(meta.bio ?? ""),
+      };
+      const { error } = await supabase.from("profiles").update(patch).eq("id", u.id);
+      if (!error) p = { ...p, ...patch };
+    }
+    if (p.role === "employer" && !p.company_logo_text && p.company_name) {
+      const logo = p.company_name.slice(0, 2).toUpperCase();
+      await supabase.from("profiles").update({ company_logo_text: logo }).eq("id", u.id);
+      p = { ...p, company_logo_text: logo };
+    }
+    // Regisztrációnál kiválasztott CV feltöltése, ha még ebben a böngészőben van
+    if (p.role === "candidate" && regCvFileRef.current) {
+      const path = await uploadCv(u.id, regCvFileRef.current);
+      regCvFileRef.current = null;
+      if (path) p = { ...p, cv_path: path };
+    }
+
+    const [apps, notifRows] = await Promise.all([
+      fetchApplications(),
+      fetchNotifications(u.id),
+    ]);
+    setApplications(apps);
+
+    const fdays = Number(meta.feedback_guarantee_days) || 3;
+    if (p.role === "candidate") {
+      const warnings = apps
+        .filter((a) => a.candidateId === u.id && a.candidateInternalWarning)
+        .map((a) => a.candidateInternalWarning as string);
+      skipProfileSaveRef.current = true;
+      setCandidateProfile(profileToCandidate(p, warnings));
+    } else {
+      setEmployerAccount({
+        name: p.name,
+        email: p.email,
+        company: p.company_name ?? "",
+        logoText: p.company_logo_text ?? "",
+        feedbackGuaranteeDays: fdays,
+      });
+      setJobForm((prev) => ({ ...prev, company: p!.company_name ?? "" }));
+    }
+    const me = { role: p.role, name: p.name, email: p.email };
+    setNotifications(notifRows.map((r) => rowToNotif(r, me)));
+    setUserRole(p.role);
+    setProfileLoaded(true);
+
+    // Üdvözlő értesítés (egyszer)
+    if (!meta.welcome_sent) {
+      if (p.role === "candidate") {
+        pushNotificationFor(u.id, me, {
+          recipientRole: "candidate",
+          recipientName: p.name,
+          recipientEmail: p.email,
+          subject: "🌿 Üdvözlünk a ClearJobon! A profilod elkészült",
+          message: `Sikeres regisztráció (${p.name}). Az AI Előteszt mostantól aktív minden álláshirdetésnél!`,
+          emailBodyHtml: `Kedves ${p.name}!\n\nKöszönjük, hogy regisztráltál a ClearJob.hu 100%-ban transzparens állásportálra!\n\n• Regisztrált pozíció: ${p.title ?? ""}\n• Feltöltött önéletrajz: ${cvNameFromPath(p.cv_path) || "még nincs"}\n• Készségek: ${(p.skills ?? []).join(", ")}\n\nMostantól egyetlen kattintással jelentkezhetsz a nyitott pozíciókra, és valós időben követheted, hol tart az önéletrajzod.\n\nÜdvözlettel,\nClearJob Csapat`,
+          type: "status_change",
+        });
+      } else {
+        pushNotificationFor(u.id, me, {
+          recipientRole: "employer",
+          recipientName: `${p.name} (${p.company_name})`,
+          recipientEmail: p.email,
+          subject: `🏢 Munkáltatói ATS fiók aktiválva: ${p.company_name}`,
+          message: `Sikeres munkáltatói regisztráció. Induló Megbízhatósági ráta: 100% (Vállalt válaszidő: ${fdays} munkanap).`,
+          emailBodyHtml: `Kedves ${p.name}!\n\nÜdvözöljük a(z) ${p.company_name} csapatát a ClearJob.hu Transzparens ATS rendszerében!\n\n• Vállalt visszajelzési garancia: ${fdays} munkanap\n• Induló Céges Megbízhatósági ráta: 100%\n\nA Munkáltatói vezérlőpulton mostantól feladhatja első transzparens álláshirdetését, és használhatja az AI Toborzási Asszisztenst.\n\nÜdvözlettel,\nClearJob B2B Csapat`,
+          type: "status_change",
+        });
+      }
+      await supabase.auth.updateUser({ data: { welcome_sent: true } });
+    }
+  };
+
+  // Variant used during loading (uid state may not be set yet)
+  const pushNotificationFor = (
+    recipientId: string,
+    _me: { role: string; name: string; email: string },
+    notif: Omit<NotificationLog, "id" | "createdAt" | "read">
+  ) => {
+    void insertNotifications([
+      {
+        recipient_id: recipientId,
+        subject: notif.subject,
+        message: notif.message,
+        email_body: notif.emailBodyHtml,
+        type: notif.type,
+      },
+    ]);
+    setNotifications((prev) => [
+      { ...notif, id: `local-${Date.now()}`, createdAt: "Épp most", read: false },
+      ...prev,
+    ]);
+  };
+
+  useEffect(() => {
+    fetchJobs().then((list) => {
+      setJobs(list);
+      setJobsLoading(false);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => {
+      setSession(s);
+      if (!s) {
+        loadedUidRef.current = null;
+        resetUserState();
+        return;
+      }
+      if (loadedUidRef.current === s.user.id) return;
+      loadedUidRef.current = s.user.id;
+      // supabase-js ajánlás: ne hívjunk await-et közvetlenül a callbackben
+      setTimeout(() => {
+        void loadUserData(s);
+      }, 0);
+    });
+    return () => sub.subscription.unsubscribe();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Jelölt profil automatikus mentése (debounce)
+  useEffect(() => {
+    if (!uid || userRole !== "candidate" || !profileLoaded) return;
+    if (skipProfileSaveRef.current) {
+      skipProfileSaveRef.current = false;
+      return;
+    }
+    const t = setTimeout(() => {
+      supabase
+        .from("profiles")
+        .update(candidateToProfileRow(candidateProfile))
+        .eq("id", uid)
+        .then(({ error }) => {
+          if (error) showToast(`Profil mentése sikertelen: ${error.message}`);
+        });
+    }, 800);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [candidateProfile]);
+
+  // Belépés után függőben lévő jelentkezés végrehajtása
+  useEffect(() => {
+    if (profileLoaded && userRole === "candidate" && pendingApplyJob) {
+      const job = pendingApplyJob;
+      setPendingApplyJob(null);
+      void handleApplyToJob(job);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profileLoaded, userRole, pendingApplyJob]);
+
+  // Munkáltató saját hirdetései
+  const myJobs = useMemo(
+    () => (uid ? jobs.filter((j) => j.employerId === uid) : []),
+    [jobs, uid]
+  );
+  useEffect(() => {
+    if (!myJobs.find((j) => j.id === selectedEmployerJobId)) {
+      setSelectedEmployerJobId(myJobs[0]?.id ?? "");
+    }
+  }, [myJobs, selectedEmployerJobId]);
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
     setActiveTab("jobs");
-    showToast("Demo adatok visszaállítva az alapértelmezett állapotra!");
+    showToast("Sikeresen kijelentkeztél.");
+  };
+
+  const persistApp = async (id: string, patch: Partial<ApplicationItem>) => {
+    const { error } = await supabase.from("applications").update(appToRow(patch)).eq("id", id);
+    if (error) {
+      showToast(`Mentési hiba: ${error.message}`);
+      fetchApplications().then(setApplications);
+    }
+  };
+
+  const applyLocalAppPatch = (id: string, patch: Partial<ApplicationItem>) => {
+    setApplications((prev) =>
+      prev.map((a) => (a.id === id ? { ...a, ...patch, updatedAt: "Épp most" } : a))
+    );
   };
 
   // Helper: Live AI CV Pre-Test score & matched skills for any job posting
@@ -276,140 +475,96 @@ export default function App() {
     };
   };
 
-  // Switch demo role easily from Header
-  const handleDemoSwitch = (role: UserRole, targetTab?: ActiveTab) => {
-    setUserRole(role);
-    if (targetTab) {
-      setActiveTab(targetTab);
-    } else if (role === "candidate") {
-      setActiveTab("candidate");
-    } else if (role === "employer") {
-      setActiveTab("employer");
-    } else {
-      setActiveTab("jobs");
-    }
-    const roleLabel =
-      role === "candidate"
-        ? `Munkavállalói fiók (${candidateProfile.name})`
-        : role === "employer"
-        ? `Munkáltatói / HR fiók (${employerAccount.company})`
-        : "Kijelentkezett (Vendég) nézet";
-    showToast(`Átváltva: ${roleLabel}`);
-  };
-
   // Handle Login Submit
-  const handleLoginSubmit = (e: React.FormEvent) => {
+  const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (authSelectedRole === "candidate") {
-      if (loginEmail.trim()) {
-        setCandidateProfile((prev) => ({
-          ...prev,
-          email: loginEmail.trim(),
-        }));
-      }
-      setUserRole("candidate");
-      setAuthModalOpen(false);
-      showToast(`Sikeres munkavállalói belépés: ${candidateProfile.name}`);
-      if (pendingApplyJob) {
-        const jobToApply = pendingApplyJob;
-        setPendingApplyJob(null);
-        setTimeout(() => handleApplyToJob(jobToApply, "candidate"), 100);
-      } else {
-        setActiveTab("candidate");
-      }
-    } else {
-      if (loginEmail.trim()) {
-        setEmployerAccount((prev) => ({
-          ...prev,
-          email: loginEmail.trim(),
-        }));
-      }
-      setUserRole("employer");
-      setAuthModalOpen(false);
-      setActiveTab("employer");
-      showToast(`Sikeres munkáltatói / HR belépés: ${employerAccount.company}`);
+    setAuthError(null);
+    setAuthInfo(null);
+    setAuthBusy(true);
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: loginEmail.trim(),
+      password: loginPassword,
+    });
+    setAuthBusy(false);
+    if (error) {
+      setAuthError(translateAuthError(error.message));
+      return;
+    }
+    const role = data.user?.user_metadata?.role === "employer" ? "employer" : "candidate";
+    setLoginPassword("");
+    setAuthModalOpen(false);
+    showToast("Sikeres bejelentkezés!");
+    if (!(role === "candidate" && pendingApplyJob)) {
+      setActiveTab(role);
     }
   };
 
   // Handle Registration Submit
-  const handleRegisterSubmit = (e: React.FormEvent) => {
+  const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (authSelectedRole === "candidate") {
-      const parsedSkills = regSkillsText
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
-      const newCand: CandidateProfile = {
-        id: `cand-${Date.now()}`,
-        name: regName.trim() || "Új Munkavállaló",
-        title: regTitle.trim() || "Szakértő",
-        email: regEmail.trim() || "jelolt@clearjob.hu",
-        phone: "+36 30 555 1234",
-        location: "Budapest",
-        experienceYears: Number(regExpYears) || 3,
-        expectedSalary: regSalary.trim() || "Bruttó 900 000 – 1 100 000 Ft",
-        skills: parsedSkills.length > 0 ? parsedSkills : ["Kommunikáció", "Projektmenedzsment"],
-        bio: `${regExpYears} év szakmai tapasztalattal rendelkező ${regTitle}. Hitelesített ClearJob munkavállalói profil.`,
-        cvFileName: regCvFileName || "Feltoltott_CV_2026.pdf",
-        reliabilityBadge: "100% Hitelesített Új Jelölt",
-        internalWarnings: [],
-        experienceHistory: [
-          {
-            role: regTitle,
-            company: "Korábbi Munkáltató Kft.",
-            period: `${2026 - (Number(regExpYears) || 3)} – Jelenleg`,
-            highlights: `Kulcskészségek: ${regSkillsText}`,
-          },
-        ],
-      };
-      setCandidateProfile(newCand);
-      setUserRole("candidate");
+    setAuthError(null);
+    setAuthInfo(null);
+    const isCand = authSelectedRole === "candidate";
+    const compName = regCompanyName.trim();
+    if (!isCand && !compName) {
+      setAuthError("Kérjük, add meg a vállalat nevét!");
+      return;
+    }
+    if (regPassword.length < 6) {
+      setAuthError("A jelszónak legalább 6 karakter hosszúnak kell lennie.");
+      return;
+    }
+    const parsedSkills = regSkillsText
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const email = regEmail.trim();
+    setAuthBusy(true);
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password: regPassword,
+      options: {
+        emailRedirectTo: window.location.origin,
+        data: {
+          role: authSelectedRole,
+          name: regName.trim(),
+          company_name: isCand ? "" : compName,
+          ...(isCand
+            ? {
+                title: regTitle.trim(),
+                experience_years: Number(regExpYears) || 0,
+                expected_salary: regSalary.trim(),
+                skills: parsedSkills,
+                bio: regTitle.trim()
+                  ? `${regExpYears} év szakmai tapasztalattal rendelkező ${regTitle.trim()}.`
+                  : "",
+              }
+            : { feedback_guarantee_days: Number(regGuaranteeDays) || 3 }),
+        },
+      },
+    });
+    setAuthBusy(false);
+    if (error) {
+      setAuthError(translateAuthError(error.message));
+      return;
+    }
+    if (data.user && data.user.identities && data.user.identities.length === 0) {
+      setAuthError("Ezzel az e-mail címmel már regisztráltak. Jelentkezz be!");
+      setAuthMode("login");
+      setLoginEmail(email);
+      return;
+    }
+    setRegPassword("");
+    if (data.session) {
       setAuthModalOpen(false);
-
-      pushNotification({
-        recipientRole: "candidate",
-        recipientName: newCand.name,
-        recipientEmail: newCand.email,
-        subject: "🌿 Üdvözlünk a ClearJobon! A profilod és az AI CV-elemzésed elkészült",
-        message: `Sikeres regisztráció (${newCand.name}). A feltöltött önéletrajzod (${newCand.cvFileName}) alapján az AI Előteszt aktív minden álláshirdetésnél!`,
-        emailBodyHtml: `Kedves ${newCand.name}!\n\nKöszönjük, hogy regisztráltál a ClearJob.hu 100%-ban transzparens állásportálra!\n\n• Regisztrált pozíció: ${newCand.title}\n• Feltöltött önéletrajz: ${newCand.cvFileName}\n• AI által felismert készségek: ${newCand.skills.join(", ")}\n\nMostantól egyetlen kattintással jelentkezhetsz a nyitott pozíciókra, és valós időben követheted, hol tart az önéletrajzod.\n\nÜdvözlettel,\nClearJob Csapat`,
-        type: "status_change",
-      });
-
-      showToast(`Fiók létrehozva és beléptetve: ${newCand.name}!`);
-      if (pendingApplyJob) {
-        const jobToApply = pendingApplyJob;
-        setPendingApplyJob(null);
-        setTimeout(() => handleApplyToJob(jobToApply, "candidate", newCand), 100);
-      } else {
-        setActiveTab("candidate");
-      }
+      showToast("Fiók létrehozva, sikeresen bejelentkeztél!");
+      if (!(isCand && pendingApplyJob)) setActiveTab(authSelectedRole);
     } else {
-      const compName = regCompanyName.trim() || "Új Partner Kft.";
-      const newEmp: EmployerAccount = {
-        name: regName.trim() || "HR Vezető",
-        email: regEmail.trim() || "hr@ujpartner.hu",
-        company: compName,
-        logoText: compName.slice(0, 2).toUpperCase(),
-        feedbackGuaranteeDays: Number(regGuaranteeDays) || 3,
-      };
-      setEmployerAccount(newEmp);
-      setJobForm((prev) => ({ ...prev, company: newEmp.company }));
-      setUserRole("employer");
-      setAuthModalOpen(false);
-      setActiveTab("employer");
-
-      pushNotification({
-        recipientRole: "employer",
-        recipientName: `${newEmp.name} (${newEmp.company})`,
-        recipientEmail: newEmp.email,
-        subject: `🏢 Munkáltatói ATS fiók aktiválva: ${newEmp.company}`,
-        message: `Sikeres munkáltatói regisztráció. Induló Megbízhatósági ráta: 100% (Vállalt válaszidő: ${newEmp.feedbackGuaranteeDays} munkanap).`,
-        emailBodyHtml: `Kedves ${newEmp.name}!\n\nÜdvözöljük a(z) ${newEmp.company} csapatát a ClearJob.hu Transzparens ATS rendszerében!\n\n• Vállalt visszajelzési garancia: ${newEmp.feedbackGuaranteeDays} munkanap\n• Induló Céges Megbízhatósági ráta: 100%\n\nA Munkáltatói vezérlőpulton mostantól feladhatja első transzparens álláshirdetését, és használhatja az AI Toborzási Asszisztenst.\n\nÜdvözlettel,\nClearJob B2B Csapat`,
-        type: "status_change",
-      });
-
-      showToast(`Munkáltatói fiók létrehozva: ${newEmp.company}!`);
+      setAuthMode("login");
+      setLoginEmail(email);
+      setAuthInfo(
+        `Megerősítő e-mailt küldtünk a(z) ${email} címre. Kattints a levélben található linkre, majd jelentkezz be.`
+      );
     }
   };
 
@@ -453,25 +608,34 @@ export default function App() {
     [notifications]
   );
 
-  // 1-Click Job Application handler
-  const handleApplyToJob = (
-    job: JobPosting,
-    overrideRole?: UserRole,
-    overrideProfile?: CandidateProfile
-  ) => {
-    const effectiveRole = overrideRole ?? userRole;
-    const effectiveProfile = overrideProfile ?? candidateProfile;
+  const markAllNotificationsRead = () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    if (uid) {
+      void supabase
+        .from("notifications")
+        .update({ read: true })
+        .eq("recipient_id", uid)
+        .eq("read", false);
+    }
+  };
 
-    if (effectiveRole === "guest") {
+  // 1-Click Job Application handler
+  const handleApplyToJob = async (job: JobPosting, overrideRole?: UserRole) => {
+    const effectiveRole = overrideRole ?? userRole;
+    const effectiveProfile = candidateProfile;
+
+    if (effectiveRole === "guest" || !uid) {
       setPendingApplyJob(job);
       setAuthSelectedRole("candidate");
       setAuthModalOpen(true);
       return;
     }
     if (effectiveRole === "employer") {
-      showToast(
-        "Munkáltatói fiókból nem adhatsz be jelentkezést. Válts Munkavállalói fiókra a fejlécben!"
-      );
+      showToast("Munkáltatói fiókból nem adhatsz be jelentkezést. Jelentkezz be munkavállalói fiókkal!");
+      return;
+    }
+    if (job.isClosed) {
+      showToast("Ez a hirdetés már lezárult.");
       return;
     }
 
@@ -488,8 +652,9 @@ export default function App() {
     const preTest = computeAiPreTest(job);
     const calculatedScore = preTest.score;
 
+    const tempId = `temp-${Date.now()}`;
     const newApp: ApplicationItem = {
-      id: `app-${Date.now()}`,
+      id: tempId,
       jobId: job.id,
       candidateId: effectiveProfile.id,
       candidateName: effectiveProfile.name,
@@ -501,13 +666,13 @@ export default function App() {
       candidateSkills: [...effectiveProfile.skills],
       candidateBio: effectiveProfile.bio,
       status: "received",
-      appliedAt: "2026. nov. 29. (Ma)",
+      appliedAt: "Ma",
       updatedAt: "Épp most",
       aiMatchScore: calculatedScore,
       aiStrengths: [
         `${effectiveProfile.experienceYears} év releváns szakmai tapasztalat (${effectiveProfile.title})`,
         `Kulcskészségek egyezése: ${preTest.matchedSkills.join(", ")}`,
-        `Hitelesített, 100%-os interjú-megbízhatóságú munkavállalói profil`,
+        `Hitelesített munkavállalói profil`,
       ],
       aiMissingSkills: [
         "Specifikus belső vállalati rendszerek ismerete (onboarding során elsajátítható)",
@@ -515,7 +680,7 @@ export default function App() {
       aiExperienceFit: `Erős illeszkedés (${calculatedScore}%-os AI egyezés)`,
       timeline: [
         {
-          date: "Épp most",
+          date: new Date().toLocaleString("hu-HU"),
           title: "Beérkezett",
           detail: `Jelentkezés elküldve a(z) ${effectiveProfile.cvFileName} önéletrajzzal.`,
           actor: "Munkavállaló",
@@ -525,19 +690,61 @@ export default function App() {
 
     setApplications((prev) => [newApp, ...prev]);
     setSelectedJobDetail(null);
+    setActiveTab("candidate");
 
-    pushNotification({
-      recipientRole: "both",
-      recipientName: `${effectiveProfile.name} & ${job.company} HR`,
-      recipientEmail: effectiveProfile.email,
-      subject: `✅ Jelentkezés visszaigazolva: ${job.title} (${job.company})`,
-      message: `${effectiveProfile.name} pályázata beérkezett a(z) „${job.title}” pozícióra. AI előszűrési pontszám: ${calculatedScore}%.`,
-      emailBodyHtml: `Kedves ${effectiveProfile.name}!\n\nA ClearJob rendszer rögzítette a jelentkezésedet a következő pozícióra:\n• Pozíció: ${job.title}\n• Munkáltató: ${job.company}\n• Csatolt CV: ${effectiveProfile.cvFileName}\n• Garantált visszajelzési határidő: ${job.feedbackGuaranteeDays} munkanap\n• AI Előzetes Illeszkedés: ${calculatedScore}%\n\nA vezérlőpultodon valós időben látod, amint a HR megnyitja vagy továbbmozgatja a pályázatodat.\n\nÜdvözlettel,\nClearJob Transzparens Állásportál`,
-      type: "new_application",
-    });
+    const { data, error } = await supabase
+      .from("applications")
+      .insert({
+        job_id: job.id,
+        candidate_id: uid,
+        status: "received",
+        ai_match_score: newApp.aiMatchScore,
+        ai_strengths: newApp.aiStrengths,
+        ai_missing_skills: newApp.aiMissingSkills,
+        ai_experience_fit: newApp.aiExperienceFit,
+        timeline: newApp.timeline,
+      })
+      .select(APP_SELECT)
+      .single();
+
+    if (error || !data) {
+      setApplications((prev) => prev.filter((a) => a.id !== tempId));
+      showToast(
+        error?.code === "23505"
+          ? "Erre a pozícióra már jelentkeztél!"
+          : `A jelentkezés nem sikerült: ${error?.message ?? "ismeretlen hiba"}`
+      );
+      return;
+    }
+    const saved = rowToApp(data);
+    setApplications((prev) => prev.map((a) => (a.id === tempId ? saved : a)));
+
+    pushNotification(
+      {
+        recipientRole: "candidate",
+        recipientName: effectiveProfile.name,
+        recipientEmail: effectiveProfile.email,
+        subject: `✅ Jelentkezés visszaigazolva: ${job.title} (${job.company})`,
+        message: `Pályázatod beérkezett a(z) „${job.title}” pozícióra. AI előszűrési pontszám: ${calculatedScore}%.`,
+        emailBodyHtml: `Kedves ${effectiveProfile.name}!\n\nA ClearJob rendszer rögzítette a jelentkezésedet a következő pozícióra:\n• Pozíció: ${job.title}\n• Munkáltató: ${job.company}\n• Csatolt CV: ${effectiveProfile.cvFileName}\n• Garantált visszajelzési határidő: ${job.feedbackGuaranteeDays} munkanap\n• AI Előzetes Illeszkedés: ${calculatedScore}%\n\nA vezérlőpultodon valós időben látod, amint a HR megnyitja vagy továbbmozgatja a pályázatodat.\n\nÜdvözlettel,\nClearJob Transzparens Állásportál`,
+        type: "new_application",
+      },
+      [uid]
+    );
+    pushNotification(
+      {
+        recipientRole: "employer",
+        recipientName: `${job.company} HR`,
+        recipientEmail: "",
+        subject: `📥 Új jelentkező: ${effectiveProfile.name} – ${job.title}`,
+        message: `${effectiveProfile.name} jelentkezett a(z) „${job.title}” pozícióra. AI előszűrési pontszám: ${calculatedScore}%.`,
+        emailBodyHtml: `Kedves HR Csapat!\n\nÚj jelentkezés érkezett a ClearJobon:\n• Pozíció: ${job.title}\n• Jelölt: ${effectiveProfile.name} (${effectiveProfile.title})\n• Tapasztalat: ${effectiveProfile.experienceYears} év\n• AI Előzetes Illeszkedés: ${calculatedScore}%\n\nKérjük, a vállalt ${job.feedbackGuaranteeDays} munkanapon belül jelezzen vissza a jelöltnek a Munkáltatói vezérlőpulton.\n\nÜdvözlettel,\nClearJob`,
+        type: "new_application",
+      },
+      [job.employerId]
+    );
 
     showToast(`Sikeres jelentkezés: ${job.title}! (AI Egyezés: ${calculatedScore}%)`);
-    setActiveTab("candidate");
   };
 
   // Candidate books an interview slot
@@ -546,36 +753,33 @@ export default function App() {
     if (!targetApp) return;
     const job = jobs.find((j) => j.id === targetApp.jobId);
 
-    setApplications((prev) =>
-      prev.map((a) =>
-        a.id === appId
-          ? {
-              ...a,
-              selectedInterviewSlot: slot,
-              updatedAt: "Épp most",
-              timeline: [
-                ...a.timeline,
-                {
-                  date: "Épp most",
-                  title: "Interjúidőpont véglegesítve",
-                  detail: `Kiválasztott időpont: ${slot}`,
-                  actor: "Munkavállaló",
-                },
-              ],
-            }
-          : a
-      )
-    );
+    const patch: Partial<ApplicationItem> = {
+      selectedInterviewSlot: slot,
+      timeline: [
+        ...targetApp.timeline,
+        {
+          date: new Date().toLocaleString("hu-HU"),
+          title: "Interjúidőpont véglegesítve",
+          detail: `Kiválasztott időpont: ${slot}`,
+          actor: "Munkavállaló",
+        },
+      ],
+    };
+    applyLocalAppPatch(appId, patch);
+    void persistApp(appId, patch);
 
-    pushNotification({
-      recipientRole: "employer",
-      recipientName: `${job?.company ?? "Munkáltató"} HR`,
-      recipientEmail: "hr@company-demo.hu",
-      subject: `📅 Interjúidőpont lefoglalva: ${targetApp.candidateName} (${slot})`,
-      message: `${targetApp.candidateName} lefoglalta a következő interjúidőpontot a(z) „${job?.title}” pozícióhoz: ${slot}.`,
-      emailBodyHtml: `Kedves HR Csapat!\n\n${targetApp.candidateName} visszaigazolta és lefoglalta az interjúidőpontot a ClearJob naptárban:\n\n• Pozíció: ${job?.title}\n• Időpont: ${slot}\n• Jelölt elérhetősége: ${targetApp.candidateEmail} | ${targetApp.candidatePhone}\n\nKérjük a pontos megjelenést! A ClearJob kölcsönös elszámoltathatósági szabályzata szerint az elmaradt interjú a cég nyilvános megbízhatósági mutatóját csökkenti.`,
-      type: "interview",
-    });
+    pushNotification(
+      {
+        recipientRole: "employer",
+        recipientName: `${job?.company ?? "Munkáltató"} HR`,
+        recipientEmail: "",
+        subject: `📅 Interjúidőpont lefoglalva: ${targetApp.candidateName} (${slot})`,
+        message: `${targetApp.candidateName} lefoglalta a következő interjúidőpontot a(z) „${job?.title}” pozícióhoz: ${slot}.`,
+        emailBodyHtml: `Kedves HR Csapat!\n\n${targetApp.candidateName} visszaigazolta és lefoglalta az interjúidőpontot a ClearJob naptárban:\n\n• Pozíció: ${job?.title}\n• Időpont: ${slot}\n• Jelölt elérhetősége: ${targetApp.candidateEmail} | ${targetApp.candidatePhone}\n\nKérjük a pontos megjelenést! A ClearJob kölcsönös elszámoltathatósági szabályzata szerint az elmaradt interjú a cég nyilvános megbízhatósági mutatóját csökkenti.`,
+        type: "interview",
+      },
+      [job?.employerId]
+    );
 
     showToast(`Interjúidőpont sikeresen lefoglalva: ${slot}`);
   };
@@ -595,33 +799,27 @@ export default function App() {
       ? `${reasonLabel} Megjegyzés: „${reportCustomNote.trim()}”`
       : reasonLabel;
 
-    setApplications((prev) =>
-      prev.map((a) =>
-        a.id === reportModalApp.id
-          ? {
-              ...a,
-              status: "no_show",
-              noShowReportedBy: "candidate",
-              noShowReason: fullReason,
-              updatedAt: "Épp most",
-              timeline: [
-                ...a.timeline,
-                {
-                  date: "Épp most",
-                  title: "Interjú elmaradt / Megjegyzéssel lezárva",
-                  detail: `${fullReason} (A munkáltató megbízhatósági mutatója automatikusan csökkentve.)`,
-                  actor: "Munkavállaló",
-                },
-              ],
-            }
-          : a
-      )
-    );
+    const patch: Partial<ApplicationItem> = {
+      status: "no_show",
+      noShowReportedBy: "candidate",
+      noShowReason: fullReason,
+      timeline: [
+        ...reportModalApp.timeline,
+        {
+          date: new Date().toLocaleString("hu-HU"),
+          title: "Interjú elmaradt / Megjegyzéssel lezárva",
+          detail: `${fullReason} (A munkáltató megbízhatósági mutatója automatikusan csökkentve.)`,
+          actor: "Munkavállaló",
+        },
+      ],
+    };
+    applyLocalAppPatch(reportModalApp.id, patch);
+    void persistApp(reportModalApp.id, patch);
 
-    if (job) {
+    if (job?.employerId) {
       setJobs((prev) =>
         prev.map((j) =>
-          j.company === job.company
+          j.employerId === job.employerId
             ? {
                 ...j,
                 reliabilityRate: Math.max(50, j.reliabilityRate - 12),
@@ -630,17 +828,25 @@ export default function App() {
             : j
         )
       );
+      void supabase
+        .rpc("report_employer_incident", { p_application_id: reportModalApp.id })
+        .then(({ error }) => {
+          if (error) console.error("Megbízhatósági ráta frissítése sikertelen:", error);
+        });
     }
 
-    pushNotification({
-      recipientRole: "employer",
-      recipientName: `${job?.company ?? "Munkáltató"} Vezetőség & HR`,
-      recipientEmail: "hr-compliance@company-demo.hu",
-      subject: `⚠️ Transzparencia Bejelentés: Elmaradt interjú / visszajelzés (${job?.company})`,
-      message: `${reportModalApp.candidateName} jelezte: „${fullReason}”. A(z) ${job?.company} nyilvános megbízhatósági rátája 12%-kal csökkent.`,
-      emailBodyHtml: `ClearJob Transzparencia Értesítés\n\nBejelentő munkavállaló: ${reportModalApp.candidateName}\nÉrintett hirdetés: ${job?.title} (${job?.company})\nBejelentés oka: ${fullReason}\n\nA ClearJob kölcsönös elszámoltathatósági elve alapján az eset rögzítésre került a jelentkezés történetében, és a vállalat nyilvános Megbízhatósági rátája az állásbörzén automatikusan frissült.`,
-      type: "no_show",
-    });
+    pushNotification(
+      {
+        recipientRole: "employer",
+        recipientName: `${job?.company ?? "Munkáltató"} Vezetőség & HR`,
+        recipientEmail: "",
+        subject: `⚠️ Transzparencia Bejelentés: Elmaradt interjú / visszajelzés (${job?.company})`,
+        message: `${reportModalApp.candidateName} jelezte: „${fullReason}”. A(z) ${job?.company} nyilvános megbízhatósági rátája 12%-kal csökkent.`,
+        emailBodyHtml: `ClearJob Transzparencia Értesítés\n\nBejelentő munkavállaló: ${reportModalApp.candidateName}\nÉrintett hirdetés: ${job?.title} (${job?.company})\nBejelentés oka: ${fullReason}\n\nA ClearJob kölcsönös elszámoltathatósági elve alapján az eset rögzítésre került a jelentkezés történetében, és a vállalat nyilvános Megbízhatósági rátája az állásbörzén automatikusan frissült.`,
+        type: "no_show",
+      },
+      [job?.employerId]
+    );
 
     setReportModalApp(null);
     setReportCustomNote("");
@@ -662,52 +868,50 @@ export default function App() {
       );
       return;
     }
+    if (newStatus === app.status) return;
 
     const job = jobs.find((j) => j.id === app.jobId);
     const statusMeta = STATUS_CONFIG[newStatus];
 
-    setApplications((prev) =>
-      prev.map((a) => {
-        if (a.id !== app.id) return a;
-        return {
-          ...a,
-          status: newStatus,
-          hrRejectionReason:
-            newStatus === "rejected" ? mandatoryReason : a.hrRejectionReason,
-          updatedAt: "Épp most",
-          timeline: [
-            ...a.timeline,
-            {
-              date: "Épp most",
-              title: statusMeta.label,
-              detail:
-                newStatus === "rejected" && mandatoryReason
-                  ? `HR indoklás: „${mandatoryReason}”`
-                  : `A HR módosította a pályázat státuszát: ${statusMeta.label}.`,
-              actor: "HR",
-            },
-          ],
-        };
-      })
-    );
+    const patch: Partial<ApplicationItem> = {
+      status: newStatus,
+      ...(newStatus === "rejected" ? { hrRejectionReason: mandatoryReason } : {}),
+      timeline: [
+        ...app.timeline,
+        {
+          date: new Date().toLocaleString("hu-HU"),
+          title: statusMeta.label,
+          detail:
+            newStatus === "rejected" && mandatoryReason
+              ? `HR indoklás: „${mandatoryReason}”`
+              : `A HR módosította a pályázat státuszát: ${statusMeta.label}.`,
+          actor: "HR",
+        },
+      ],
+    };
+    applyLocalAppPatch(app.id, patch);
+    void persistApp(app.id, patch);
 
-    pushNotification({
-      recipientRole: "candidate",
-      recipientName: app.candidateName,
-      recipientEmail: app.candidateEmail,
-      subject: `🔔 Státuszváltozás: ${job?.title} → ${statusMeta.label}`,
-      message: `${app.candidateName} pályázatának új státusza a(z) „${job?.title}” pozíciónál: ${statusMeta.label}.`,
-      emailBodyHtml: `Kedves ${app.candidateName}!\n\nA(z) ${job?.company} HR csapata frissítette a(z) „${job?.title}” pozícióra beadott jelentkezésed státuszát:\n\n• Új státusz: ${statusMeta.label}\n• Leírás: ${statusMeta.description}${
-        newStatus === "rejected" && mandatoryReason
-          ? `\n\n• Szakmai HR visszajelzés a számodra:\n„${mandatoryReason}”`
-          : ""
-      }${
-        newStatus === "confirmed"
-          ? `\n\n• Következő lépés: Lépj be a Munkavállalói vezérlőpultra, és válaszd ki a számodra megfelelő interjúidőpontot a beépített naptárból!`
-          : ""
-      }\n\nÜdvözlettel,\nClearJob Transzparens Toborzási Rendszer`,
-      type: newStatus === "confirmed" ? "interview" : "status_change",
-    });
+    pushNotification(
+      {
+        recipientRole: "candidate",
+        recipientName: app.candidateName,
+        recipientEmail: app.candidateEmail,
+        subject: `🔔 Státuszváltozás: ${job?.title} → ${statusMeta.label}`,
+        message: `Pályázatod új státusza a(z) „${job?.title}” pozíciónál: ${statusMeta.label}.`,
+        emailBodyHtml: `Kedves ${app.candidateName}!\n\nA(z) ${job?.company} HR csapata frissítette a(z) „${job?.title}” pozícióra beadott jelentkezésed státuszát:\n\n• Új státusz: ${statusMeta.label}\n• Leírás: ${statusMeta.description}${
+          newStatus === "rejected" && mandatoryReason
+            ? `\n\n• Szakmai HR visszajelzés a számodra:\n„${mandatoryReason}”`
+            : ""
+        }${
+          newStatus === "confirmed"
+            ? `\n\n• Következő lépés: Lépj be a Munkavállalói vezérlőpultra, és válaszd ki a számodra megfelelő interjúidőpontot a beépített naptárból!`
+            : ""
+        }\n\nÜdvözlettel,\nClearJob Transzparens Toborzási Rendszer`,
+        type: newStatus === "confirmed" ? "interview" : "status_change",
+      },
+      [app.candidateId]
+    );
 
     showToast(`${app.candidateName} státusza frissült: ${statusMeta.shortLabel}`);
   };
@@ -717,51 +921,39 @@ export default function App() {
     const job = jobs.find((j) => j.id === app.jobId);
     const warningText = `⚠️ Nem jelzett vissza és nem jelent meg az interjún (${
       job?.company ?? "HR"
-    } – 2026.11.29.)`;
+    } – ${new Date().toLocaleDateString("hu-HU")})`;
 
-    setApplications((prev) =>
-      prev.map((a) =>
-        a.id === app.id
-          ? {
-              ...a,
-              status: "no_show",
-              noShowReportedBy: "employer",
-              noShowReason:
-                "HR jegyzőkönyv: A pályázó előzetes jelzés nélkül nem jelent meg a lefoglalt interjún.",
-              candidateInternalWarning: warningText,
-              updatedAt: "Épp most",
-              timeline: [
-                ...a.timeline,
-                {
-                  date: "Épp most",
-                  title: "Interjú elmaradt / Megjegyzéssel lezárva",
-                  detail:
-                    "A HR rögzítette: a pályázó előzetes jelzés nélkül nem jelent meg az interjún.",
-                  actor: "HR",
-                },
-              ],
-            }
-          : a
-      )
+    const patch: Partial<ApplicationItem> = {
+      status: "no_show",
+      noShowReportedBy: "employer",
+      noShowReason:
+        "HR jegyzőkönyv: A pályázó előzetes jelzés nélkül nem jelent meg a lefoglalt interjún.",
+      candidateInternalWarning: warningText,
+      timeline: [
+        ...app.timeline,
+        {
+          date: new Date().toLocaleString("hu-HU"),
+          title: "Interjú elmaradt / Megjegyzéssel lezárva",
+          detail: "A HR rögzítette: a pályázó előzetes jelzés nélkül nem jelent meg az interjún.",
+          actor: "HR",
+        },
+      ],
+    };
+    applyLocalAppPatch(app.id, patch);
+    void persistApp(app.id, patch);
+
+    pushNotification(
+      {
+        recipientRole: "candidate",
+        recipientName: app.candidateName,
+        recipientEmail: app.candidateEmail,
+        subject: `⚠️ Rögzített hiányzás: Elmaradt interjú (${job?.title})`,
+        message: `A(z) ${job?.company} HR rögzítette, hogy előzetes jelzés nélkül nem jelentél meg az interjún.`,
+        emailBodyHtml: `Kedves ${app.candidateName}!\n\nA(z) ${job?.company} HR csapata jelezte, hogy a lefoglalt interjúidőpontban előzetes lemondás nélkül nem jelentél meg.\n\nA ClearJob kölcsönös elszámoltathatósági szabályzata alapján a pályázatod „Interjú elmaradt / Megjegyzéssel lezárva” státuszt kapott, és a profilodhoz belső figyelmeztető megjegyzés került: „Nem jelzett vissza és nem jelent meg az interjún”.`,
+        type: "no_show",
+      },
+      [app.candidateId]
     );
-
-    if (app.candidateId === candidateProfile.id) {
-      setCandidateProfile((prev) => ({
-        ...prev,
-        reliabilityBadge: "Figyelmeztetés: 1 igazolt elmaradt interjú",
-        internalWarnings: [...prev.internalWarnings, warningText],
-      }));
-    }
-
-    pushNotification({
-      recipientRole: "candidate",
-      recipientName: app.candidateName,
-      recipientEmail: app.candidateEmail,
-      subject: `⚠️ Rögzített hiányzás: Elmaradt interjú (${job?.title})`,
-      message: `A(z) ${job?.company} HR rögzítette, hogy ${app.candidateName} előzetes jelzés nélkül nem jelent meg az interjún.`,
-      emailBodyHtml: `Kedves ${app.candidateName}!\n\nA(z) ${job?.company} HR csapata jelezte, hogy a lefoglalt interjúidőpontban előzetes lemondás nélkül nem jelentél meg.\n\nA ClearJob kölcsönös elszámoltathatósági szabályzata alapján a pályázatod „Interjú elmaradt / Megjegyzéssel lezárva” státuszt kapott, és a profilodhoz belső figyelmeztető megjegyzés került: „Nem jelzett vissza és nem jelent meg az interjún”.`,
-      type: "no_show",
-    });
 
     showToast(`HR „Nem jelent meg” jelzés rögzítve ${app.candidateName} profilján.`);
   };
@@ -784,93 +976,145 @@ export default function App() {
     setJobs((prev) =>
       prev.map((j) => (j.id === selectedEmployerJobId ? { ...j, isClosed: true } : j))
     );
+    void supabase
+      .from("jobs")
+      .update({ is_closed: true })
+      .eq("id", job.id)
+      .then(({ error }) => {
+        if (error) showToast(`Hirdetés lezárása sikertelen: ${error.message}`);
+      });
 
-    setApplications((prev) =>
-      prev.map((a) => {
-        if (a.jobId !== selectedEmployerJobId || !pendingStatuses.includes(a.status)) {
-          return a;
-        }
-        return {
-          ...a,
-          status: "position_filled",
-          updatedAt: "Épp most",
-          timeline: [
-            ...a.timeline,
-            {
-              date: "Épp most",
-              title: "Pozíció betöltve / Lezárult",
-              detail:
-                "A munkáltató betöltötte a pozíciót, így minden függőben lévő jelentkező azonnali értesítést kapott.",
-              actor: "HR",
-            },
-          ],
-        };
-      })
-    );
-
-    pushNotification({
-      recipientRole: "candidate",
-      recipientName:
-        affectedApps.map((a) => a.candidateName).join(", ") || "Érintett jelentkezők",
-      recipientEmail: "candidates@clearjob-demo.hu",
-      subject: `ℹ️ Pozíció betöltve / Lezárult: ${job.title} (${job.company})`,
-      message: `Tömeges lezárás: A(z) „${job.title}” pozíció betöltésre került. ${affectedApps.length} függőben lévő jelentkező kapott azonnali értesítést.`,
-      emailBodyHtml: `Kedves Pályázónk!\n\nKöszönjük, hogy pályáztál a(z) ${job.company} „${job.title}” pozíciójára!\n\nA ClearJob azonnali visszajelzési garanciájának megfelelően tájékoztatunk, hogy a pozíciót a mai napon egy másik jelölttel betöltöttük, így a kiválasztási folyamat lezárult.\n\nKöszönjük a befektetett idődet, és sok sikert kívánunk a további kereséshez!\n\nÜdvözlettel,\n${job.company} HR Csapat & ClearJob`,
-      type: "position_filled",
+    affectedApps.forEach((a) => {
+      const patch: Partial<ApplicationItem> = {
+        status: "position_filled",
+        timeline: [
+          ...a.timeline,
+          {
+            date: new Date().toLocaleString("hu-HU"),
+            title: "Pozíció betöltve / Lezárult",
+            detail:
+              "A munkáltató betöltötte a pozíciót, így minden függőben lévő jelentkező azonnali értesítést kapott.",
+            actor: "HR",
+          },
+        ],
+      };
+      applyLocalAppPatch(a.id, patch);
+      void persistApp(a.id, patch);
     });
+
+    affectedApps.forEach((a) =>
+      pushNotification(
+        {
+          recipientRole: "candidate",
+          recipientName: a.candidateName,
+          recipientEmail: a.candidateEmail,
+          subject: `ℹ️ Pozíció betöltve / Lezárult: ${job.title} (${job.company})`,
+          message: `A(z) „${job.title}” pozíció betöltésre került, a kiválasztási folyamat lezárult.`,
+          emailBodyHtml: `Kedves ${a.candidateName}!\n\nKöszönjük, hogy pályáztál a(z) ${job.company} „${job.title}” pozíciójára!\n\nA ClearJob azonnali visszajelzési garanciájának megfelelően tájékoztatunk, hogy a pozíciót egy másik jelölttel betöltöttük, így a kiválasztási folyamat lezárult.\n\nKöszönjük a befektetett idődet, és sok sikert kívánunk a további kereséshez!\n\nÜdvözlettel,\n${job.company} HR Csapat & ClearJob`,
+          type: "position_filled",
+        },
+        [a.candidateId]
+      )
+    );
 
     showToast(
       `„${job.title}” lezárva! ${affectedApps.length} függőben lévő jelentkező státusza „Pozíció betöltve” állapotra frissült.`
     );
   };
 
+  // Close / reopen a job
+  const handleToggleJobClosed = async (job: JobPosting) => {
+    const next = !job.isClosed;
+    setJobs((prev) => prev.map((j) => (j.id === job.id ? { ...j, isClosed: next } : j)));
+    const { error } = await supabase.from("jobs").update({ is_closed: next }).eq("id", job.id);
+    if (error) {
+      setJobs((prev) => prev.map((j) => (j.id === job.id ? { ...j, isClosed: !next } : j)));
+      showToast(`Mentési hiba: ${error.message}`);
+      return;
+    }
+    showToast(next ? `Hirdetés lezárva: ${job.title}` : `Hirdetés újranyitva: ${job.title}`);
+  };
+
+  // Delete a job
+  const handleDeleteJob = async (job: JobPosting) => {
+    if (!window.confirm(`Biztosan törlöd a(z) „${job.title}” hirdetést? A jelentkezések is törlődnek.`))
+      return;
+    const prevJobs = jobs;
+    setJobs((prev) => prev.filter((j) => j.id !== job.id));
+    setApplications((prev) => prev.filter((a) => a.jobId !== job.id));
+    const { error } = await supabase.from("jobs").delete().eq("id", job.id);
+    if (error) {
+      setJobs(prevJobs);
+      showToast(`Törlés sikertelen: ${error.message}`);
+      return;
+    }
+    showToast(`Hirdetés törölve: ${job.title}`);
+  };
+
+  // CV upload (profile)
+  const handleCvUpload = async (file: File) => {
+    if (!uid) return;
+    showToast("Önéletrajz feltöltése folyamatban...");
+    const path = await uploadCv(uid, file);
+    if (!path) {
+      showToast("Az önéletrajz feltöltése nem sikerült.");
+      return;
+    }
+    skipProfileSaveRef.current = true;
+    setCandidateProfile((prev) => ({ ...prev, cvFileName: cvNameFromPath(path) }));
+    showToast(`Új önéletrajz feltöltve: ${file.name}`);
+  };
+
   // Create or Edit Job Posting with simulated payment
-  const handleSaveJobPosting = (e: React.FormEvent) => {
+  const handleSaveJobPosting = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!uid || userRole !== "employer") {
+      showToast("Hirdetés feladásához jelentkezz be munkáltatói fiókkal!");
+      return;
+    }
     const reqArray = jobForm.requirementsText
       .split("\n")
       .map((s) => s.trim())
       .filter(Boolean);
 
     if (editingJob) {
-      setJobs((prev) =>
-        prev.map((j) =>
-          j.id === editingJob.id
-            ? {
-                ...j,
-                title: jobForm.title,
-                company: jobForm.company,
-                location: jobForm.location,
-                workMode: jobForm.workMode,
-                experienceLevel: jobForm.experienceLevel,
-                salaryRange: jobForm.salaryRange,
-                salaryMin: jobForm.salaryMin,
-                salaryMax: jobForm.salaryMax,
-                description: jobForm.description,
-                requirements: reqArray,
-                packageTier: jobForm.packageTier,
-              }
-            : j
-        )
-      );
-      showToast(`Hirdetés frissítve: ${jobForm.title}`);
-    } else {
-      const newJob: JobPosting = {
-        id: `job-${Date.now()}`,
-        title: jobForm.title || "Senior Frontend & UX Mérnök",
+      const patch: Partial<JobPosting> = {
+        title: jobForm.title,
         company: jobForm.company,
-        companyLogoText: jobForm.company.slice(0, 2).toUpperCase(),
         location: jobForm.location,
         workMode: jobForm.workMode,
         experienceLevel: jobForm.experienceLevel,
         salaryRange: jobForm.salaryRange,
         salaryMin: jobForm.salaryMin,
         salaryMax: jobForm.salaryMax,
-        avgResponseTime: "1,0 munkanap",
-        reliabilityRate: 98,
-        reliabilityIncidents: 0,
+        description: jobForm.description,
+        requirements: reqArray,
+        packageTier: jobForm.packageTier,
+      };
+      const before = editingJob;
+      setJobs((prev) => prev.map((j) => (j.id === before.id ? { ...j, ...patch } : j)));
+      setJobModalOpen(false);
+      setEditingJob(null);
+      const { error } = await supabase.from("jobs").update(jobToRow(patch)).eq("id", before.id);
+      if (error) {
+        setJobs((prev) => prev.map((j) => (j.id === before.id ? before : j)));
+        showToast(`Mentési hiba: ${error.message}`);
+        return;
+      }
+      showToast(`Hirdetés frissítve: ${jobForm.title}`);
+    } else {
+      const company = jobForm.company || employerAccount.company;
+      const newJob: Partial<JobPosting> = {
+        title: jobForm.title || "Új pozíció",
+        company,
+        companyLogoText: company.slice(0, 2).toUpperCase(),
+        location: jobForm.location,
+        workMode: jobForm.workMode,
+        experienceLevel: jobForm.experienceLevel,
+        salaryRange: jobForm.salaryRange,
+        salaryMin: jobForm.salaryMin,
+        salaryMax: jobForm.salaryMax,
         feedbackGuaranteeDays: employerAccount.feedbackGuaranteeDays || 3,
-        postedAt: "Épp most",
         isClosed: false,
         description:
           jobForm.description ||
@@ -881,19 +1125,29 @@ export default function App() {
           "Rugalmas hibrid / távmunka",
           "Modern eszközpark és éves képzési keret",
         ],
-        availableSlots: [
-          "2026. dec. 4. (péntek) 10:00 – 10:45",
-          "2026. dec. 7. (hétfő) 14:00 – 14:45",
-        ],
+        availableSlots: [3, 5, 7].map((d) => {
+          const dt = new Date();
+          dt.setDate(dt.getDate() + d);
+          return `${dt.toLocaleDateString("hu-HU", { year: "numeric", month: "short", day: "numeric", weekday: "long" })} 10:00 – 10:45`;
+        }),
         packageTier: jobForm.packageTier,
       };
-      setJobs((prev) => [newJob, ...prev]);
-      setSelectedEmployerJobId(newJob.id);
-      showToast(`Fizetés szimulálva (${jobForm.packageTier}) – Hirdetés azonnal közzétéve!`);
+      const { data, error } = await supabase
+        .from("jobs")
+        .insert({ ...jobToRow(newJob), employer_id: uid })
+        .select(JOB_SELECT)
+        .single();
+      if (error || !data) {
+        showToast(`A hirdetés mentése nem sikerült: ${error?.message ?? "ismeretlen hiba"}`);
+        return;
+      }
+      const saved = rowToJob(data);
+      setJobs((prev) => [saved, ...prev]);
+      setSelectedEmployerJobId(saved.id);
+      setJobModalOpen(false);
+      setEditingJob(null);
+      showToast(`Hirdetés közzétéve (${jobForm.packageTier})!`);
     }
-
-    setJobModalOpen(false);
-    setEditingJob(null);
   };
 
   return (
@@ -1004,49 +1258,6 @@ export default function App() {
 
             {/* Right controls: Demo Switcher + Login/Register + Notifications Bell */}
             <div className="flex flex-wrap items-center gap-2">
-              {/* Demo Account Switcher Pill */}
-              <div className="flex items-center rounded-xl bg-black/25 p-1 border border-[#4A7C6F]/50">
-                <span className="px-2 text-[10px] font-bold uppercase tracking-wider text-[#D1E2DC] hidden xl:inline">
-                  Demo váltó:
-                </span>
-                <button
-                  type="button"
-                  onClick={() => handleDemoSwitch("candidate", "candidate")}
-                  className={`rounded-lg px-2 py-1 text-xs font-semibold transition cursor-pointer ${
-                    userRole === "candidate"
-                      ? "bg-[#4A7C6F] text-white shadow"
-                      : "text-white/75 hover:text-white"
-                  }`}
-                  title={`Belépett Munkavállaló: ${candidateProfile.name}`}
-                >
-                  👩‍💻 Jelölt
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDemoSwitch("employer", "employer")}
-                  className={`rounded-lg px-2 py-1 text-xs font-semibold transition cursor-pointer ${
-                    userRole === "employer"
-                      ? "bg-[#4A7C6F] text-white shadow"
-                      : "text-white/75 hover:text-white"
-                  }`}
-                  title={`Belépett Munkáltató / HR: ${employerAccount.company}`}
-                >
-                  🏢 HR
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDemoSwitch("guest", "jobs")}
-                  className={`rounded-lg px-2 py-1 text-xs font-semibold transition cursor-pointer ${
-                    userRole === "guest"
-                      ? "bg-[#B45309] text-white shadow"
-                      : "text-white/75 hover:text-white"
-                  }`}
-                  title="Kijelentkezett nézet a regisztrációhoz kötött jelentkezés teszteléséhez"
-                >
-                  🔒 Vendég
-                </button>
-              </div>
-
               {/* Explicit Auth / Account Button */}
               {userRole === "guest" ? (
                 <button
@@ -1063,13 +1274,9 @@ export default function App() {
               ) : (
                 <button
                   type="button"
-                  onClick={() => {
-                    setAuthMode("register");
-                    setAuthSelectedRole(userRole);
-                    setAuthModalOpen(true);
-                  }}
+                  onClick={() => setActiveTab(userRole)}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 hover:bg-white/20 px-3 py-2 text-xs font-semibold text-[#D1E2DC] transition cursor-pointer border border-white/15"
-                  title="Új saját fiók regisztrációja vagy átjelentkezés"
+                  title="Saját vezérlőpult"
                 >
                   <LogIn className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">
@@ -1085,7 +1292,7 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   setNotifDrawerOpen((v) => !v);
-                  setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+                  markAllNotificationsRead();
                 }}
                 className="relative flex items-center gap-1.5 rounded-xl bg-[#4A7C6F]/40 hover:bg-[#4A7C6F] px-3 py-2 text-xs font-semibold text-white transition cursor-pointer border border-[#D1E2DC]/30"
                 title="Küldött értesítések naplója és E-mail szimuláció"
@@ -1390,6 +1597,15 @@ export default function App() {
             </div>
 
             <div className="grid gap-5 md:grid-cols-2">
+              {filteredJobs.length === 0 && (
+                <div className="md:col-span-2 rounded-2xl bg-white p-8 text-center text-sm text-[#64748B] border border-[#DCE7E2]">
+                  {jobsLoading
+                    ? "Álláshirdetések betöltése..."
+                    : jobs.length === 0
+                    ? "Jelenleg nincs elérhető álláshirdetés. Nézz vissza hamarosan!"
+                    : "Nincs a szűrési feltételeknek megfelelő hirdetés."}
+                </div>
+              )}
               {filteredJobs.map((job) => {
                 const myApp = applications.find(
                   (a) => a.jobId === job.id && a.candidateId === candidateProfile.id
@@ -1669,7 +1885,7 @@ export default function App() {
               </div>
               <button
                 type="button"
-                onClick={() => handleDemoSwitch("guest", "jobs")}
+                onClick={() => void handleLogout()}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 hover:bg-[#BE123C] px-3.5 py-2.5 text-xs font-bold text-white transition cursor-pointer"
                 title="Kijelentkezés a fiókból"
               >
@@ -2114,13 +2330,7 @@ export default function App() {
                         className="hidden"
                         onChange={(e) => {
                           const file = e.target.files?.[0];
-                          if (file) {
-                            setCandidateProfile({
-                              ...candidateProfile,
-                              cvFileName: file.name,
-                            });
-                            showToast(`Új önéletrajz feltöltve és AI által elemezve: ${file.name}`);
-                          }
+                          if (file) void handleCvUpload(file);
                         }}
                       />
                     </label>
@@ -2212,7 +2422,8 @@ export default function App() {
                   onChange={(e) => setSelectedEmployerJobId(e.target.value)}
                   className="rounded-xl bg-white text-[#1C352D] px-3.5 py-2 text-xs sm:text-sm font-bold shadow"
                 >
-                  {jobs.map((j) => {
+                  {myJobs.length === 0 && <option value="">Még nincs hirdetésed</option>}
+                  {myJobs.map((j) => {
                     const count = applications.filter((a) => a.jobId === j.id).length;
                     return (
                       <option key={j.id} value={j.id}>
@@ -2558,7 +2769,12 @@ export default function App() {
           {/* VIEW 3: MANAGE JOB POSTINGS */}
           {employerViewMode === "jobs_manage" && (
             <div className="grid gap-4 md:grid-cols-2">
-              {jobs.map((job) => (
+              {myJobs.length === 0 && (
+                <div className="md:col-span-2 rounded-2xl bg-white p-8 text-center text-sm text-[#64748B] border border-[#DCE7E2]">
+                  Még nincs feladott álláshirdetésed. Kattints az „Új álláshirdetés feladása” gombra!
+                </div>
+              )}
+              {myJobs.map((job) => (
                 <div
                   key={job.id}
                   className="rounded-2xl bg-white p-6 shadow-xs border border-[#DCE7E2] flex flex-col justify-between space-y-4"
@@ -2617,6 +2833,20 @@ export default function App() {
                       className="rounded-xl bg-[#1C352D] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#4A7C6F] cursor-pointer"
                     >
                       Jelentkezők kezelése (Kanban) →
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleJobClosed(job)}
+                      className="rounded-xl bg-[#F3F6F4] hover:bg-[#D1E2DC] px-3.5 py-2 text-xs font-bold text-[#1C352D] cursor-pointer"
+                    >
+                      {job.isClosed ? "🔓 Újranyitás" : "🔒 Lezárás"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteJob(job)}
+                      className="rounded-xl bg-[#FFE4E6] hover:bg-[#BE123C] hover:text-white px-3.5 py-2 text-xs font-bold text-[#BE123C] cursor-pointer"
+                    >
+                      🗑️ Törlés
                     </button>
                   </div>
                 </div>
@@ -2741,7 +2971,13 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => {
-                    setUserRole("employer");
+                    if (userRole !== "employer") {
+                      setAuthSelectedRole("employer");
+                      setAuthMode(userRole === "guest" ? "register" : "login");
+                      setAuthModalOpen(true);
+                      showToast("Hirdetés feladásához munkáltatói fiók szükséges.");
+                      return;
+                    }
                     setEditingJob(null);
                     setJobForm((prev) => ({ ...prev, packageTier: pkg.tier }));
                     setJobModalOpen(true);
@@ -3050,6 +3286,17 @@ export default function App() {
                 </div>
               </div>
 
+              {authError && (
+                <div className="mb-4 rounded-xl border border-[#FDA4AF] bg-[#FFF1F2] px-3.5 py-2.5 text-xs font-semibold text-[#BE123C]">
+                  {authError}
+                </div>
+              )}
+              {authInfo && (
+                <div className="mb-4 rounded-xl border border-[#86EFAC] bg-[#F0FDF4] px-3.5 py-2.5 text-xs font-semibold text-[#15803D]">
+                  {authInfo}
+                </div>
+              )}
+
               {/* LOGIN FORM */}
               {authMode === "login" && (
                 <form onSubmit={handleLoginSubmit} className="space-y-4">
@@ -3089,27 +3336,6 @@ export default function App() {
                     Belépés {authSelectedRole === "candidate" ? "Munkavállalóként" : "HR-ként"} →
                   </button>
 
-                  <div className="pt-3 border-t border-[#F3F6F4] flex items-center justify-between text-xs">
-                    <span className="text-[#64748B]">Gyors tesztelés jelszó nélkül:</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setUserRole(authSelectedRole);
-                        setAuthModalOpen(false);
-                        if (authSelectedRole === "candidate" && pendingApplyJob) {
-                          const jobToApply = pendingApplyJob;
-                          setPendingApplyJob(null);
-                          setTimeout(() => handleApplyToJob(jobToApply, "candidate"), 100);
-                        } else {
-                          setActiveTab(authSelectedRole);
-                        }
-                        showToast("Gyors belépés a Demo fiókkal!");
-                      }}
-                      className="font-bold text-[#4A7C6F] hover:underline cursor-pointer"
-                    >
-                      1-kattintásos Demo Belépés →
-                    </button>
-                  </div>
                 </form>
               )}
 
@@ -3237,7 +3463,10 @@ export default function App() {
                             className="hidden"
                             onChange={(e) => {
                               const file = e.target.files?.[0];
-                              if (file) setRegCvFileName(file.name);
+                              if (file) {
+                                regCvFileRef.current = file;
+                                setRegCvFileName(file.name);
+                              }
                             }}
                           />
                         </label>
@@ -3674,18 +3903,7 @@ export default function App() {
             ClearJob.hu — 100%-ban transzparens állásportál és AI-alapú ATS rendszer
           </div>
           <div className="flex items-center gap-4">
-            <span>
-              Zsályazöld (Sage Green) SaaS Design · Minden adat automatikusan mentve a böngészőben
-            </span>
-            <button
-              type="button"
-              onClick={handleResetDemoData}
-              className="inline-flex items-center gap-1 rounded-lg bg-[#F3F6F4] hover:bg-[#D1E2DC] px-2.5 py-1 text-[11px] font-bold text-[#1C352D] transition cursor-pointer"
-              title="Minden saját módosítás törlése és a gyári mintaadatok visszaállítása"
-            >
-              <RotateCcw className="h-3 w-3" />
-              <span>Demo alaphelyzet</span>
-            </button>
+            <span>© ${new Date().getFullYear()} ClearJob.hu</span>
           </div>
         </div>
       </footer>

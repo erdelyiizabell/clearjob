@@ -101,6 +101,7 @@ export const STATUS_CONFIG: Record<ApplicationStatus, StatusMeta> = {
 
 export interface JobPosting {
   id: string;
+  employerId?: string;
   title: string;
   company: string;
   companyLogoText: string;
