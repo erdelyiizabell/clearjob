@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
+import { useLang, LangSwitcher } from "./i18n";
 import {
   Briefcase,
   Search,
@@ -33,7 +34,7 @@ import {
   CandidateProfile,
   JobPosting,
   NotificationLog,
-  STATUS_CONFIG,
+  getStatusConfig,
 } from "./data/mockData";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
@@ -104,6 +105,15 @@ const KANBAN_ORDER: ApplicationStatus[] = [
 ];
 
 export default function App() {
+  const { tr, lang } = useLang();
+  const STATUS_CONFIG_L = useMemo(() => getStatusConfig(lang), [lang]);
+  const dateLocale = lang === "hu" ? "hu-HU" : "en-GB";
+  const workModeLabel = (m: string) =>
+    lang === "hu" ? m : ({ Távmunka: "Remote", Hibrid: "Hybrid", Irodai: "On-site" } as Record<string, string>)[m] ?? m;
+  const actorLabel = (a: string) =>
+    lang === "hu"
+      ? a
+      : ({ Rendszer: "System", "AI Asszisztens": "AI Assistant", HR: "HR", Munkavállaló: "Candidate" } as Record<string, string>)[a] ?? a;
   // Auth + Core Data State (Supabase)
   const [session, setSession] = useState<Session | null>(null);
   const uid = session?.user.id ?? null;
@@ -146,7 +156,7 @@ export default function App() {
   const [regExpYears, setRegExpYears] = useState(0);
   const [regSalary, setRegSalary] = useState("");
   const [regSkillsText, setRegSkillsText] = useState("");
-  const [regCvFileName, setRegCvFileName] = useState("Nincs kiválasztva");
+  const [regCvFileName, setRegCvFileName] = useState("");
   // Employer specific reg fields
   const [regCompanyName, setRegCompanyName] = useState("");
   const [regGuaranteeDays, setRegGuaranteeDays] = useState(3);
@@ -230,7 +240,7 @@ export default function App() {
     );
     if (uid && ids.includes(uid)) {
       setNotifications((prev) => [
-        { ...notif, id: `local-${Date.now()}`, createdAt: "Épp most", read: false },
+        { ...notif, id: `local-${Date.now()}`, createdAt: tr({ en: "Just now", hu: "Épp most" }), read: false },
         ...prev,
       ]);
     }
@@ -251,7 +261,7 @@ export default function App() {
     const u = s.user;
     let p = await fetchProfile(u.id);
     if (!p) {
-      showToast("A profilod nem található. Kérjük, vedd fel a kapcsolatot az ügyfélszolgálattal.");
+      showToast(tr({ en: "Your profile could not be found. Please contact customer support.", hu: "A profilod nem található. Kérjük, vedd fel a kapcsolatot az ügyfélszolgálattal." }));
       return;
     }
     const meta = (u.user_metadata ?? {}) as Record<string, unknown>;
@@ -315,9 +325,9 @@ export default function App() {
           recipientRole: "candidate",
           recipientName: p.name,
           recipientEmail: p.email,
-          subject: "🌿 Üdvözlünk a ClearJobon! A profilod elkészült",
-          message: `Sikeres regisztráció (${p.name}). Az AI Előteszt mostantól aktív minden álláshirdetésnél!`,
-          emailBodyHtml: `Kedves ${p.name}!\n\nKöszönjük, hogy regisztráltál a ClearJob.hu 100%-ban transzparens állásportálra!\n\n• Regisztrált pozíció: ${p.title ?? ""}\n• Feltöltött önéletrajz: ${cvNameFromPath(p.cv_path) || "még nincs"}\n• Készségek: ${(p.skills ?? []).join(", ")}\n\nMostantól egyetlen kattintással jelentkezhetsz a nyitott pozíciókra, és valós időben követheted, hol tart az önéletrajzod.\n\nÜdvözlettel,\nClearJob Csapat`,
+          subject: tr({ en: "🌿 Welcome to ClearJob! Your profile is ready", hu: "🌿 Üdvözlünk a ClearJobon! A profilod elkészült" }),
+          message: tr({ en: `Registration successful (${p.name}). The AI Pre-Test is now active for every job posting!`, hu: `Sikeres regisztráció (${p.name}). Az AI Előteszt mostantól aktív minden álláshirdetésnél!` }),
+          emailBodyHtml: lang === "en" ? `Dear ${p.name},\n\nThank you for registering on ClearJob.hu, the 100% transparent job platform!\n\n• Registered position: ${p.title ?? ""}\n• Uploaded CV: ${cvNameFromPath(p.cv_path) || "none yet"}\n• Skills: ${(p.skills ?? []).join(", ")}\n\nFrom now on you can apply to open positions with a single click and track your CV's progress in real time.\n\nBest regards,\nThe ClearJob Team` : `Kedves ${p.name}!\n\nKöszönjük, hogy regisztráltál a ClearJob.hu 100%-ban transzparens állásportálra!\n\n• Regisztrált pozíció: ${p.title ?? ""}\n• Feltöltött önéletrajz: ${cvNameFromPath(p.cv_path) || "még nincs"}\n• Készségek: ${(p.skills ?? []).join(", ")}\n\nMostantól egyetlen kattintással jelentkezhetsz a nyitott pozíciókra, és valós időben követheted, hol tart az önéletrajzod.\n\nÜdvözlettel,\nClearJob Csapat`,
           type: "status_change",
         });
       } else {
@@ -325,9 +335,9 @@ export default function App() {
           recipientRole: "employer",
           recipientName: `${p.name} (${p.company_name})`,
           recipientEmail: p.email,
-          subject: `🏢 Munkáltatói ATS fiók aktiválva: ${p.company_name}`,
-          message: `Sikeres munkáltatói regisztráció. Induló Megbízhatósági ráta: 100% (Vállalt válaszidő: ${fdays} munkanap).`,
-          emailBodyHtml: `Kedves ${p.name}!\n\nÜdvözöljük a(z) ${p.company_name} csapatát a ClearJob.hu Transzparens ATS rendszerében!\n\n• Vállalt visszajelzési garancia: ${fdays} munkanap\n• Induló Céges Megbízhatósági ráta: 100%\n\nA Munkáltatói vezérlőpulton mostantól feladhatja első transzparens álláshirdetését, és használhatja az AI Toborzási Asszisztenst.\n\nÜdvözlettel,\nClearJob B2B Csapat`,
+          subject: tr({ en: `🏢 Employer ATS account activated: ${p.company_name}`, hu: `🏢 Munkáltatói ATS fiók aktiválva: ${p.company_name}` }),
+          message: tr({ en: `Employer registration successful. Starting reliability rate: 100% (committed response time: ${fdays} business days).`, hu: `Sikeres munkáltatói regisztráció. Induló Megbízhatósági ráta: 100% (Vállalt válaszidő: ${fdays} munkanap).` }),
+          emailBodyHtml: lang === "en" ? `Dear ${p.name},\n\nWelcome, ${p.company_name} team, to the ClearJob.hu Transparent ATS!\n\n• Committed feedback guarantee: ${fdays} business days\n• Starting company reliability rate: 100%\n\nOn the Employer dashboard you can now publish your first transparent job posting and use the AI Recruiting Assistant.\n\nBest regards,\nThe ClearJob B2B Team` : `Kedves ${p.name}!\n\nÜdvözöljük a(z) ${p.company_name} csapatát a ClearJob.hu Transzparens ATS rendszerében!\n\n• Vállalt visszajelzési garancia: ${fdays} munkanap\n• Induló Céges Megbízhatósági ráta: 100%\n\nA Munkáltatói vezérlőpulton mostantól feladhatja első transzparens álláshirdetését, és használhatja az AI Toborzási Asszisztenst.\n\nÜdvözlettel,\nClearJob B2B Csapat`,
           type: "status_change",
         });
       }
@@ -351,7 +361,7 @@ export default function App() {
       },
     ]);
     setNotifications((prev) => [
-      { ...notif, id: `local-${Date.now()}`, createdAt: "Épp most", read: false },
+      { ...notif, id: `local-${Date.now()}`, createdAt: tr({ en: "Just now", hu: "Épp most" }), read: false },
       ...prev,
     ]);
   };
@@ -392,7 +402,7 @@ export default function App() {
         .update(candidateToProfileRow(candidateProfile))
         .eq("id", uid)
         .then(({ error }) => {
-          if (error) showToast(`Profil mentése sikertelen: ${error.message}`);
+          if (error) showToast(tr({ en: `Failed to save profile: ${error.message}`, hu: `Profil mentése sikertelen: ${error.message}` }));
         });
     }, 800);
     return () => clearTimeout(t);
@@ -423,20 +433,20 @@ export default function App() {
   const handleLogout = async () => {
     await supabase.auth.signOut();
     setActiveTab("jobs");
-    showToast("Sikeresen kijelentkeztél.");
+    showToast(tr({ en: "You have signed out.", hu: "Sikeresen kijelentkeztél." }));
   };
 
   const persistApp = async (id: string, patch: Partial<ApplicationItem>) => {
     const { error } = await supabase.from("applications").update(appToRow(patch)).eq("id", id);
     if (error) {
-      showToast(`Mentési hiba: ${error.message}`);
+      showToast(tr({ en: `Save error: ${error.message}`, hu: `Mentési hiba: ${error.message}` }));
       fetchApplications().then(setApplications);
     }
   };
 
   const applyLocalAppPatch = (id: string, patch: Partial<ApplicationItem>) => {
     setApplications((prev) =>
-      prev.map((a) => (a.id === id ? { ...a, ...patch, updatedAt: "Épp most" } : a))
+      prev.map((a) => (a.id === id ? { ...a, ...patch, updatedAt: tr({ en: "Just now", hu: "Épp most" }) } : a))
     );
   };
 
@@ -470,8 +480,8 @@ export default function App() {
           : candidateProfile.skills.slice(0, 2),
       tip:
         score >= 88
-          ? "Kiemelkedő illeszkedés! A szakmai tapasztalatod és készségeid a jelöltek felső 10%-ába sorolnak."
-          : "Jó alap-illeszkedés. A motivációs profilodban érdemes kiemelni a releváns projekt-tapasztalatokat.",
+          ? tr({ en: "Outstanding match! Your experience and skills put you in the top 10% of candidates.", hu: "Kiemelkedő illeszkedés! A szakmai tapasztalatod és készségeid a jelöltek felső 10%-ába sorolnak." })
+          : tr({ en: "Good baseline match. Consider highlighting relevant project experience in your profile.", hu: "Jó alap-illeszkedés. A motivációs profilodban érdemes kiemelni a releváns projekt-tapasztalatokat." }),
     };
   };
 
@@ -487,13 +497,13 @@ export default function App() {
     });
     setAuthBusy(false);
     if (error) {
-      setAuthError(translateAuthError(error.message));
+      setAuthError(translateAuthError(error.message, lang));
       return;
     }
     const role = data.user?.user_metadata?.role === "employer" ? "employer" : "candidate";
     setLoginPassword("");
     setAuthModalOpen(false);
-    showToast("Sikeres bejelentkezés!");
+    showToast(tr({ en: "Signed in successfully!", hu: "Sikeres bejelentkezés!" }));
     if (!(role === "candidate" && pendingApplyJob)) {
       setActiveTab(role);
     }
@@ -507,11 +517,11 @@ export default function App() {
     const isCand = authSelectedRole === "candidate";
     const compName = regCompanyName.trim();
     if (!isCand && !compName) {
-      setAuthError("Kérjük, add meg a vállalat nevét!");
+      setAuthError(tr({ en: "Please enter the company name!", hu: "Kérjük, add meg a vállalat nevét!" }));
       return;
     }
     if (regPassword.length < 6) {
-      setAuthError("A jelszónak legalább 6 karakter hosszúnak kell lennie.");
+      setAuthError(tr({ en: "The password must be at least 6 characters long.", hu: "A jelszónak legalább 6 karakter hosszúnak kell lennie." }));
       return;
     }
     const parsedSkills = regSkillsText
@@ -536,7 +546,7 @@ export default function App() {
                 expected_salary: regSalary.trim(),
                 skills: parsedSkills,
                 bio: regTitle.trim()
-                  ? `${regExpYears} év szakmai tapasztalattal rendelkező ${regTitle.trim()}.`
+                  ? tr({ en: `${regTitle.trim()} with ${regExpYears} years of professional experience.`, hu: `${regExpYears} év szakmai tapasztalattal rendelkező ${regTitle.trim()}.` })
                   : "",
               }
             : { feedback_guarantee_days: Number(regGuaranteeDays) || 3 }),
@@ -545,11 +555,11 @@ export default function App() {
     });
     setAuthBusy(false);
     if (error) {
-      setAuthError(translateAuthError(error.message));
+      setAuthError(translateAuthError(error.message, lang));
       return;
     }
     if (data.user && data.user.identities && data.user.identities.length === 0) {
-      setAuthError("Ezzel az e-mail címmel már regisztráltak. Jelentkezz be!");
+      setAuthError(tr({ en: "This email address is already registered. Please sign in!", hu: "Ezzel az e-mail címmel már regisztráltak. Jelentkezz be!" }));
       setAuthMode("login");
       setLoginEmail(email);
       return;
@@ -557,13 +567,13 @@ export default function App() {
     setRegPassword("");
     if (data.session) {
       setAuthModalOpen(false);
-      showToast("Fiók létrehozva, sikeresen bejelentkeztél!");
+      showToast(tr({ en: "Account created, you are now signed in!", hu: "Fiók létrehozva, sikeresen bejelentkeztél!" }));
       if (!(isCand && pendingApplyJob)) setActiveTab(authSelectedRole);
     } else {
       setAuthMode("login");
       setLoginEmail(email);
       setAuthInfo(
-        `Megerősítő e-mailt küldtünk a(z) ${email} címre. Kattints a levélben található linkre, majd jelentkezz be.`
+        tr({ en: `We sent a confirmation email to ${email}. Click the link in the email, then sign in.`, hu: `Megerősítő e-mailt küldtünk a(z) ${email} címre. Kattints a levélben található linkre, majd jelentkezz be.` })
       );
     }
   };
@@ -631,11 +641,11 @@ export default function App() {
       return;
     }
     if (effectiveRole === "employer") {
-      showToast("Munkáltatói fiókból nem adhatsz be jelentkezést. Jelentkezz be munkavállalói fiókkal!");
+      showToast(tr({ en: "You can't apply from an employer account. Please sign in with a candidate account!", hu: "Munkáltatói fiókból nem adhatsz be jelentkezést. Jelentkezz be munkavállalói fiókkal!" }));
       return;
     }
     if (job.isClosed) {
-      showToast("Ez a hirdetés már lezárult.");
+      showToast(tr({ en: "This job posting is already closed.", hu: "Ez a hirdetés már lezárult." }));
       return;
     }
 
@@ -645,7 +655,7 @@ export default function App() {
     if (existing) {
       setSelectedJobDetail(null);
       setActiveTab("candidate");
-      showToast("Erre a pozícióra már jelentkeztél! Itt követheted a státuszát.");
+      showToast(tr({ en: "You have already applied for this position! You can track its status here.", hu: "Erre a pozícióra már jelentkeztél! Itt követheted a státuszát." }));
       return;
     }
 
@@ -666,23 +676,23 @@ export default function App() {
       candidateSkills: [...effectiveProfile.skills],
       candidateBio: effectiveProfile.bio,
       status: "received",
-      appliedAt: "Ma",
-      updatedAt: "Épp most",
+      appliedAt: tr({ en: "Today", hu: "Ma" }),
+      updatedAt: tr({ en: "Just now", hu: "Épp most" }),
       aiMatchScore: calculatedScore,
       aiStrengths: [
-        `${effectiveProfile.experienceYears} év releváns szakmai tapasztalat (${effectiveProfile.title})`,
-        `Kulcskészségek egyezése: ${preTest.matchedSkills.join(", ")}`,
-        `Hitelesített munkavállalói profil`,
+        tr({ en: `${effectiveProfile.experienceYears} years of relevant professional experience (${effectiveProfile.title})`, hu: `${effectiveProfile.experienceYears} év releváns szakmai tapasztalat (${effectiveProfile.title})` }),
+        tr({ en: `Key skills match: ${preTest.matchedSkills.join(", ")}`, hu: `Kulcskészségek egyezése: ${preTest.matchedSkills.join(", ")}` }),
+        tr({ en: "Verified candidate profile", hu: `Hitelesített munkavállalói profil` }),
       ],
       aiMissingSkills: [
-        "Specifikus belső vállalati rendszerek ismerete (onboarding során elsajátítható)",
+        tr({ en: "Knowledge of company-specific internal systems (can be learned during onboarding)", hu: "Specifikus belső vállalati rendszerek ismerete (onboarding során elsajátítható)" }),
       ],
-      aiExperienceFit: `Erős illeszkedés (${calculatedScore}%-os AI egyezés)`,
+      aiExperienceFit: tr({ en: `Strong fit (${calculatedScore}% AI match)`, hu: `Erős illeszkedés (${calculatedScore}%-os AI egyezés)` }),
       timeline: [
         {
-          date: new Date().toLocaleString("hu-HU"),
-          title: "Beérkezett",
-          detail: `Jelentkezés elküldve a(z) ${effectiveProfile.cvFileName} önéletrajzzal.`,
+          date: new Date().toLocaleString(dateLocale),
+          title: tr({ en: "Received", hu: "Beérkezett" }),
+          detail: tr({ en: `Application sent with CV ${effectiveProfile.cvFileName}.`, hu: `Jelentkezés elküldve a(z) ${effectiveProfile.cvFileName} önéletrajzzal.` }),
           actor: "Munkavállaló",
         },
       ],
@@ -711,8 +721,8 @@ export default function App() {
       setApplications((prev) => prev.filter((a) => a.id !== tempId));
       showToast(
         error?.code === "23505"
-          ? "Erre a pozícióra már jelentkeztél!"
-          : `A jelentkezés nem sikerült: ${error?.message ?? "ismeretlen hiba"}`
+          ? tr({ en: "You have already applied for this position!", hu: "Erre a pozícióra már jelentkeztél!" })
+          : tr({ en: `Application failed: ${error?.message ?? "unknown error"}`, hu: `A jelentkezés nem sikerült: ${error?.message ?? "ismeretlen hiba"}` })
       );
       return;
     }
@@ -724,9 +734,9 @@ export default function App() {
         recipientRole: "candidate",
         recipientName: effectiveProfile.name,
         recipientEmail: effectiveProfile.email,
-        subject: `✅ Jelentkezés visszaigazolva: ${job.title} (${job.company})`,
-        message: `Pályázatod beérkezett a(z) „${job.title}” pozícióra. AI előszűrési pontszám: ${calculatedScore}%.`,
-        emailBodyHtml: `Kedves ${effectiveProfile.name}!\n\nA ClearJob rendszer rögzítette a jelentkezésedet a következő pozícióra:\n• Pozíció: ${job.title}\n• Munkáltató: ${job.company}\n• Csatolt CV: ${effectiveProfile.cvFileName}\n• Garantált visszajelzési határidő: ${job.feedbackGuaranteeDays} munkanap\n• AI Előzetes Illeszkedés: ${calculatedScore}%\n\nA vezérlőpultodon valós időben látod, amint a HR megnyitja vagy továbbmozgatja a pályázatodat.\n\nÜdvözlettel,\nClearJob Transzparens Állásportál`,
+        subject: tr({ en: `✅ Application confirmed: ${job.title} (${job.company})`, hu: `✅ Jelentkezés visszaigazolva: ${job.title} (${job.company})` }),
+        message: tr({ en: `Your application for "${job.title}" has been received. AI screening score: ${calculatedScore}%.`, hu: `Pályázatod beérkezett a(z) „${job.title}” pozícióra. AI előszűrési pontszám: ${calculatedScore}%.` }),
+        emailBodyHtml: lang === "en" ? `Dear ${effectiveProfile.name},\n\nClearJob has recorded your application for the following position:\n• Position: ${job.title}\n• Employer: ${job.company}\n• Attached CV: ${effectiveProfile.cvFileName}\n• Guaranteed feedback deadline: ${job.feedbackGuaranteeDays} business days\n• AI preliminary match: ${calculatedScore}%\n\nOn your dashboard you can see in real time when HR opens or moves your application forward.\n\nBest regards,\nClearJob Transparent Job Platform` : `Kedves ${effectiveProfile.name}!\n\nA ClearJob rendszer rögzítette a jelentkezésedet a következő pozícióra:\n• Pozíció: ${job.title}\n• Munkáltató: ${job.company}\n• Csatolt CV: ${effectiveProfile.cvFileName}\n• Garantált visszajelzési határidő: ${job.feedbackGuaranteeDays} munkanap\n• AI Előzetes Illeszkedés: ${calculatedScore}%\n\nA vezérlőpultodon valós időben látod, amint a HR megnyitja vagy továbbmozgatja a pályázatodat.\n\nÜdvözlettel,\nClearJob Transzparens Állásportál`,
         type: "new_application",
       },
       [uid]
@@ -736,15 +746,15 @@ export default function App() {
         recipientRole: "employer",
         recipientName: `${job.company} HR`,
         recipientEmail: "",
-        subject: `📥 Új jelentkező: ${effectiveProfile.name} – ${job.title}`,
-        message: `${effectiveProfile.name} jelentkezett a(z) „${job.title}” pozícióra. AI előszűrési pontszám: ${calculatedScore}%.`,
-        emailBodyHtml: `Kedves HR Csapat!\n\nÚj jelentkezés érkezett a ClearJobon:\n• Pozíció: ${job.title}\n• Jelölt: ${effectiveProfile.name} (${effectiveProfile.title})\n• Tapasztalat: ${effectiveProfile.experienceYears} év\n• AI Előzetes Illeszkedés: ${calculatedScore}%\n\nKérjük, a vállalt ${job.feedbackGuaranteeDays} munkanapon belül jelezzen vissza a jelöltnek a Munkáltatói vezérlőpulton.\n\nÜdvözlettel,\nClearJob`,
+        subject: tr({ en: `📥 New applicant: ${effectiveProfile.name} – ${job.title}`, hu: `📥 Új jelentkező: ${effectiveProfile.name} – ${job.title}` }),
+        message: tr({ en: `${effectiveProfile.name} applied for "${job.title}". AI screening score: ${calculatedScore}%.`, hu: `${effectiveProfile.name} jelentkezett a(z) „${job.title}” pozícióra. AI előszűrési pontszám: ${calculatedScore}%.` }),
+        emailBodyHtml: lang === "en" ? `Dear HR Team,\n\nA new application has arrived on ClearJob:\n• Position: ${job.title}\n• Candidate: ${effectiveProfile.name} (${effectiveProfile.title})\n• Experience: ${effectiveProfile.experienceYears} years\n• AI preliminary match: ${calculatedScore}%\n\nPlease respond to the candidate on the Employer dashboard within the committed ${job.feedbackGuaranteeDays} business days.\n\nBest regards,\nClearJob` : `Kedves HR Csapat!\n\nÚj jelentkezés érkezett a ClearJobon:\n• Pozíció: ${job.title}\n• Jelölt: ${effectiveProfile.name} (${effectiveProfile.title})\n• Tapasztalat: ${effectiveProfile.experienceYears} év\n• AI Előzetes Illeszkedés: ${calculatedScore}%\n\nKérjük, a vállalt ${job.feedbackGuaranteeDays} munkanapon belül jelezzen vissza a jelöltnek a Munkáltatói vezérlőpulton.\n\nÜdvözlettel,\nClearJob`,
         type: "new_application",
       },
       [job.employerId]
     );
 
-    showToast(`Sikeres jelentkezés: ${job.title}! (AI Egyezés: ${calculatedScore}%)`);
+    showToast(tr({ en: `Application submitted: ${job.title}! (AI match: ${calculatedScore}%)`, hu: `Sikeres jelentkezés: ${job.title}! (AI Egyezés: ${calculatedScore}%)` }));
   };
 
   // Candidate books an interview slot
@@ -758,9 +768,9 @@ export default function App() {
       timeline: [
         ...targetApp.timeline,
         {
-          date: new Date().toLocaleString("hu-HU"),
-          title: "Interjúidőpont véglegesítve",
-          detail: `Kiválasztott időpont: ${slot}`,
+          date: new Date().toLocaleString(dateLocale),
+          title: tr({ en: "Interview slot confirmed", hu: "Interjúidőpont véglegesítve" }),
+          detail: tr({ en: `Selected slot: ${slot}`, hu: `Kiválasztott időpont: ${slot}` }),
           actor: "Munkavállaló",
         },
       ],
@@ -771,17 +781,17 @@ export default function App() {
     pushNotification(
       {
         recipientRole: "employer",
-        recipientName: `${job?.company ?? "Munkáltató"} HR`,
+        recipientName: `${job?.company ?? tr({ en: "Employer", hu: "Munkáltató" })} HR`,
         recipientEmail: "",
-        subject: `📅 Interjúidőpont lefoglalva: ${targetApp.candidateName} (${slot})`,
-        message: `${targetApp.candidateName} lefoglalta a következő interjúidőpontot a(z) „${job?.title}” pozícióhoz: ${slot}.`,
-        emailBodyHtml: `Kedves HR Csapat!\n\n${targetApp.candidateName} visszaigazolta és lefoglalta az interjúidőpontot a ClearJob naptárban:\n\n• Pozíció: ${job?.title}\n• Időpont: ${slot}\n• Jelölt elérhetősége: ${targetApp.candidateEmail} | ${targetApp.candidatePhone}\n\nKérjük a pontos megjelenést! A ClearJob kölcsönös elszámoltathatósági szabályzata szerint az elmaradt interjú a cég nyilvános megbízhatósági mutatóját csökkenti.`,
+        subject: tr({ en: `📅 Interview slot booked: ${targetApp.candidateName} (${slot})`, hu: `📅 Interjúidőpont lefoglalva: ${targetApp.candidateName} (${slot})` }),
+        message: tr({ en: `${targetApp.candidateName} booked the following interview slot for "${job?.title}": ${slot}.`, hu: `${targetApp.candidateName} lefoglalta a következő interjúidőpontot a(z) „${job?.title}” pozícióhoz: ${slot}.` }),
+        emailBodyHtml: lang === "en" ? `Dear HR Team,\n\n${targetApp.candidateName} has confirmed and booked an interview slot in the ClearJob calendar:\n\n• Position: ${job?.title}\n• Time: ${slot}\n• Candidate contact: ${targetApp.candidateEmail} | ${targetApp.candidatePhone}\n\nPlease be punctual! Under ClearJob's mutual accountability policy, a missed interview lowers the company's public reliability score.` : `Kedves HR Csapat!\n\n${targetApp.candidateName} visszaigazolta és lefoglalta az interjúidőpontot a ClearJob naptárban:\n\n• Pozíció: ${job?.title}\n• Időpont: ${slot}\n• Jelölt elérhetősége: ${targetApp.candidateEmail} | ${targetApp.candidatePhone}\n\nKérjük a pontos megjelenést! A ClearJob kölcsönös elszámoltathatósági szabályzata szerint az elmaradt interjú a cég nyilvános megbízhatósági mutatóját csökkenti.`,
         type: "interview",
       },
       [job?.employerId]
     );
 
-    showToast(`Interjúidőpont sikeresen lefoglalva: ${slot}`);
+    showToast(tr({ en: `Interview slot booked: ${slot}`, hu: `Interjúidőpont sikeresen lefoglalva: ${slot}` }));
   };
 
   // Candidate reports Employer No-Show / No Feedback
@@ -792,11 +802,11 @@ export default function App() {
 
     const reasonLabel =
       reportReasonType === "no_show"
-        ? "Munkavállalói jelentés: A munkáltató nem jelent meg a leegyeztetett interjún."
-        : "Munkavállalói jelentés: A munkáltató nem jelzett vissza a vállalt határidőig.";
+        ? tr({ en: "Candidate report: The employer did not show up for the scheduled interview.", hu: "Munkavállalói jelentés: A munkáltató nem jelent meg a leegyeztetett interjún." })
+        : tr({ en: "Candidate report: The employer did not respond by the committed deadline.", hu: "Munkavállalói jelentés: A munkáltató nem jelzett vissza a vállalt határidőig." });
 
     const fullReason = reportCustomNote.trim()
-      ? `${reasonLabel} Megjegyzés: „${reportCustomNote.trim()}”`
+      ? tr({ en: `${reasonLabel} Note: "${reportCustomNote.trim()}"`, hu: `${reasonLabel} Megjegyzés: „${reportCustomNote.trim()}”` })
       : reasonLabel;
 
     const patch: Partial<ApplicationItem> = {
@@ -806,9 +816,9 @@ export default function App() {
       timeline: [
         ...reportModalApp.timeline,
         {
-          date: new Date().toLocaleString("hu-HU"),
-          title: "Interjú elmaradt / Megjegyzéssel lezárva",
-          detail: `${fullReason} (A munkáltató megbízhatósági mutatója automatikusan csökkentve.)`,
+          date: new Date().toLocaleString(dateLocale),
+          title: tr({ en: "Interview missed / Closed with note", hu: "Interjú elmaradt / Megjegyzéssel lezárva" }),
+          detail: tr({ en: `${fullReason} (The employer's reliability score was automatically lowered.)`, hu: `${fullReason} (A munkáltató megbízhatósági mutatója automatikusan csökkentve.)` }),
           actor: "Munkavállaló",
         },
       ],
@@ -838,11 +848,11 @@ export default function App() {
     pushNotification(
       {
         recipientRole: "employer",
-        recipientName: `${job?.company ?? "Munkáltató"} Vezetőség & HR`,
+        recipientName: `${job?.company ?? tr({ en: "Employer", hu: "Munkáltató" })} ${tr({ en: "Management & HR", hu: "Vezetőség & HR" })}`,
         recipientEmail: "",
-        subject: `⚠️ Transzparencia Bejelentés: Elmaradt interjú / visszajelzés (${job?.company})`,
-        message: `${reportModalApp.candidateName} jelezte: „${fullReason}”. A(z) ${job?.company} nyilvános megbízhatósági rátája 12%-kal csökkent.`,
-        emailBodyHtml: `ClearJob Transzparencia Értesítés\n\nBejelentő munkavállaló: ${reportModalApp.candidateName}\nÉrintett hirdetés: ${job?.title} (${job?.company})\nBejelentés oka: ${fullReason}\n\nA ClearJob kölcsönös elszámoltathatósági elve alapján az eset rögzítésre került a jelentkezés történetében, és a vállalat nyilvános Megbízhatósági rátája az állásbörzén automatikusan frissült.`,
+        subject: tr({ en: `⚠️ Transparency report: Missed interview / feedback (${job?.company})`, hu: `⚠️ Transzparencia Bejelentés: Elmaradt interjú / visszajelzés (${job?.company})` }),
+        message: tr({ en: `${reportModalApp.candidateName} reported: "${fullReason}". ${job?.company}'s public reliability rate dropped by 12%.`, hu: `${reportModalApp.candidateName} jelezte: „${fullReason}”. A(z) ${job?.company} nyilvános megbízhatósági rátája 12%-kal csökkent.` }),
+        emailBodyHtml: lang === "en" ? `ClearJob Transparency Notice\n\nReporting candidate: ${reportModalApp.candidateName}\nAffected posting: ${job?.title} (${job?.company})\nReason: ${fullReason}\n\nUnder ClearJob's mutual accountability principle, the incident has been recorded in the application history and the company's public reliability rate on the job board was updated automatically.` : `ClearJob Transzparencia Értesítés\n\nBejelentő munkavállaló: ${reportModalApp.candidateName}\nÉrintett hirdetés: ${job?.title} (${job?.company})\nBejelentés oka: ${fullReason}\n\nA ClearJob kölcsönös elszámoltathatósági elve alapján az eset rögzítésre került a jelentkezés történetében, és a vállalat nyilvános Megbízhatósági rátája az állásbörzén automatikusan frissült.`,
         type: "no_show",
       },
       [job?.employerId]
@@ -851,7 +861,7 @@ export default function App() {
     setReportModalApp(null);
     setReportCustomNote("");
     showToast(
-      "Bejelentés rögzítve! A cég megbízhatósági mutatója frissült és értesítést küldtünk."
+      tr({ en: "Report recorded! The company's reliability score was updated and a notification was sent.", hu: "Bejelentés rögzítve! A cég megbízhatósági mutatója frissült és értesítést küldtünk." })
     );
   };
 
@@ -864,14 +874,14 @@ export default function App() {
     if (newStatus === "rejected" && !mandatoryReason) {
       setRejectModalApp(app);
       setRejectionReasonText(
-        "Köszönjük a jelentkezésedet és a befektetett időt! A szakmai elbírálás során most olyan jelölttel léptünk tovább, akinek több éves közvetlen iparági tapasztalata van a meghirdetett technológiai környezetben."
+        tr({ en: "Thank you for your application and the time you invested! During the professional review we decided to move forward with a candidate who has several years of direct industry experience in the advertised technology environment.", hu: "Köszönjük a jelentkezésedet és a befektetett időt! A szakmai elbírálás során most olyan jelölttel léptünk tovább, akinek több éves közvetlen iparági tapasztalata van a meghirdetett technológiai környezetben." })
       );
       return;
     }
     if (newStatus === app.status) return;
 
     const job = jobs.find((j) => j.id === app.jobId);
-    const statusMeta = STATUS_CONFIG[newStatus];
+    const statusMeta = STATUS_CONFIG_L[newStatus];
 
     const patch: Partial<ApplicationItem> = {
       status: newStatus,
@@ -879,12 +889,12 @@ export default function App() {
       timeline: [
         ...app.timeline,
         {
-          date: new Date().toLocaleString("hu-HU"),
+          date: new Date().toLocaleString(dateLocale),
           title: statusMeta.label,
           detail:
             newStatus === "rejected" && mandatoryReason
-              ? `HR indoklás: „${mandatoryReason}”`
-              : `A HR módosította a pályázat státuszát: ${statusMeta.label}.`,
+              ? tr({ en: `HR justification: "${mandatoryReason}"`, hu: `HR indoklás: „${mandatoryReason}”` })
+              : tr({ en: `HR changed the application status: ${statusMeta.label}.`, hu: `A HR módosította a pályázat státuszát: ${statusMeta.label}.` }),
           actor: "HR",
         },
       ],
@@ -897,9 +907,17 @@ export default function App() {
         recipientRole: "candidate",
         recipientName: app.candidateName,
         recipientEmail: app.candidateEmail,
-        subject: `🔔 Státuszváltozás: ${job?.title} → ${statusMeta.label}`,
-        message: `Pályázatod új státusza a(z) „${job?.title}” pozíciónál: ${statusMeta.label}.`,
-        emailBodyHtml: `Kedves ${app.candidateName}!\n\nA(z) ${job?.company} HR csapata frissítette a(z) „${job?.title}” pozícióra beadott jelentkezésed státuszát:\n\n• Új státusz: ${statusMeta.label}\n• Leírás: ${statusMeta.description}${
+        subject: tr({ en: `🔔 Status change: ${job?.title} → ${statusMeta.label}`, hu: `🔔 Státuszváltozás: ${job?.title} → ${statusMeta.label}` }),
+        message: tr({ en: `New status of your application for "${job?.title}": ${statusMeta.label}.`, hu: `Pályázatod új státusza a(z) „${job?.title}” pozíciónál: ${statusMeta.label}.` }),
+        emailBodyHtml: lang === "en" ? `Dear ${app.candidateName},\n\nThe ${job?.company} HR team has updated the status of your application for "${job?.title}":\n\n• New status: ${statusMeta.label}\n• Description: ${statusMeta.description}${
+          newStatus === "rejected" && mandatoryReason
+            ? `\n\n• Professional HR feedback for you:\n"${mandatoryReason}"`
+            : ""
+        }${
+          newStatus === "confirmed"
+            ? `\n\n• Next step: Sign in to the Candidate dashboard and pick an interview slot that suits you from the built-in calendar!`
+            : ""
+        }\n\nBest regards,\nClearJob Transparent Recruiting System` : `Kedves ${app.candidateName}!\n\nA(z) ${job?.company} HR csapata frissítette a(z) „${job?.title}” pozícióra beadott jelentkezésed státuszát:\n\n• Új státusz: ${statusMeta.label}\n• Leírás: ${statusMeta.description}${
           newStatus === "rejected" && mandatoryReason
             ? `\n\n• Szakmai HR visszajelzés a számodra:\n„${mandatoryReason}”`
             : ""
@@ -913,28 +931,30 @@ export default function App() {
       [app.candidateId]
     );
 
-    showToast(`${app.candidateName} státusza frissült: ${statusMeta.shortLabel}`);
+    showToast(tr({ en: `${app.candidateName}'s status updated: ${statusMeta.shortLabel}`, hu: `${app.candidateName} státusza frissült: ${statusMeta.shortLabel}` }));
   };
 
   // HR marks Candidate as No-Show
   const handleEmployerMarkCandidateNoShow = (app: ApplicationItem) => {
     const job = jobs.find((j) => j.id === app.jobId);
-    const warningText = `⚠️ Nem jelzett vissza és nem jelent meg az interjún (${
+    const warningText = tr({ en: `⚠️ Did not respond and did not show up for the interview (${
       job?.company ?? "HR"
-    } – ${new Date().toLocaleDateString("hu-HU")})`;
+    } – ${new Date().toLocaleDateString(dateLocale)})`, hu: `⚠️ Nem jelzett vissza és nem jelent meg az interjún (${
+      job?.company ?? "HR"
+    } – ${new Date().toLocaleDateString(dateLocale)})` });
 
     const patch: Partial<ApplicationItem> = {
       status: "no_show",
       noShowReportedBy: "employer",
       noShowReason:
-        "HR jegyzőkönyv: A pályázó előzetes jelzés nélkül nem jelent meg a lefoglalt interjún.",
+        tr({ en: "HR record: The applicant did not show up for the booked interview without prior notice.", hu: "HR jegyzőkönyv: A pályázó előzetes jelzés nélkül nem jelent meg a lefoglalt interjún." }),
       candidateInternalWarning: warningText,
       timeline: [
         ...app.timeline,
         {
-          date: new Date().toLocaleString("hu-HU"),
-          title: "Interjú elmaradt / Megjegyzéssel lezárva",
-          detail: "A HR rögzítette: a pályázó előzetes jelzés nélkül nem jelent meg az interjún.",
+          date: new Date().toLocaleString(dateLocale),
+          title: tr({ en: "Interview missed / Closed with note", hu: "Interjú elmaradt / Megjegyzéssel lezárva" }),
+          detail: tr({ en: "HR recorded: the applicant did not show up for the interview without prior notice.", hu: "A HR rögzítette: a pályázó előzetes jelzés nélkül nem jelent meg az interjún." }),
           actor: "HR",
         },
       ],
@@ -947,15 +967,15 @@ export default function App() {
         recipientRole: "candidate",
         recipientName: app.candidateName,
         recipientEmail: app.candidateEmail,
-        subject: `⚠️ Rögzített hiányzás: Elmaradt interjú (${job?.title})`,
-        message: `A(z) ${job?.company} HR rögzítette, hogy előzetes jelzés nélkül nem jelentél meg az interjún.`,
-        emailBodyHtml: `Kedves ${app.candidateName}!\n\nA(z) ${job?.company} HR csapata jelezte, hogy a lefoglalt interjúidőpontban előzetes lemondás nélkül nem jelentél meg.\n\nA ClearJob kölcsönös elszámoltathatósági szabályzata alapján a pályázatod „Interjú elmaradt / Megjegyzéssel lezárva” státuszt kapott, és a profilodhoz belső figyelmeztető megjegyzés került: „Nem jelzett vissza és nem jelent meg az interjún”.`,
+        subject: tr({ en: `⚠️ Recorded absence: Missed interview (${job?.title})`, hu: `⚠️ Rögzített hiányzás: Elmaradt interjú (${job?.title})` }),
+        message: tr({ en: `${job?.company} HR recorded that you did not show up for the interview without prior notice.`, hu: `A(z) ${job?.company} HR rögzítette, hogy előzetes jelzés nélkül nem jelentél meg az interjún.` }),
+        emailBodyHtml: lang === "en" ? `Dear ${app.candidateName},\n\nThe ${job?.company} HR team reported that you did not attend the booked interview slot without cancelling in advance.\n\nUnder ClearJob's mutual accountability policy, your application received the "Interview missed / Closed with note" status, and an internal warning was added to your profile: "Did not respond and did not show up for the interview".` : `Kedves ${app.candidateName}!\n\nA(z) ${job?.company} HR csapata jelezte, hogy a lefoglalt interjúidőpontban előzetes lemondás nélkül nem jelentél meg.\n\nA ClearJob kölcsönös elszámoltathatósági szabályzata alapján a pályázatod „Interjú elmaradt / Megjegyzéssel lezárva” státuszt kapott, és a profilodhoz belső figyelmeztető megjegyzés került: „Nem jelzett vissza és nem jelent meg az interjún”.`,
         type: "no_show",
       },
       [app.candidateId]
     );
 
-    showToast(`HR „Nem jelent meg” jelzés rögzítve ${app.candidateName} profilján.`);
+    showToast(tr({ en: `HR "No-show" flag recorded on ${app.candidateName}'s profile.`, hu: `HR „Nem jelent meg” jelzés rögzítve ${app.candidateName} profilján.` }));
   };
 
   // Bulk Action: "Pozíció betöltve"
@@ -981,7 +1001,7 @@ export default function App() {
       .update({ is_closed: true })
       .eq("id", job.id)
       .then(({ error }) => {
-        if (error) showToast(`Hirdetés lezárása sikertelen: ${error.message}`);
+        if (error) showToast(tr({ en: `Failed to close posting: ${error.message}`, hu: `Hirdetés lezárása sikertelen: ${error.message}` }));
       });
 
     affectedApps.forEach((a) => {
@@ -990,10 +1010,10 @@ export default function App() {
         timeline: [
           ...a.timeline,
           {
-            date: new Date().toLocaleString("hu-HU"),
-            title: "Pozíció betöltve / Lezárult",
+            date: new Date().toLocaleString(dateLocale),
+            title: tr({ en: "Position filled / Closed", hu: "Pozíció betöltve / Lezárult" }),
             detail:
-              "A munkáltató betöltötte a pozíciót, így minden függőben lévő jelentkező azonnali értesítést kapott.",
+              tr({ en: "The employer filled the position, so every pending applicant was notified immediately.", hu: "A munkáltató betöltötte a pozíciót, így minden függőben lévő jelentkező azonnali értesítést kapott." }),
             actor: "HR",
           },
         ],
@@ -1008,9 +1028,9 @@ export default function App() {
           recipientRole: "candidate",
           recipientName: a.candidateName,
           recipientEmail: a.candidateEmail,
-          subject: `ℹ️ Pozíció betöltve / Lezárult: ${job.title} (${job.company})`,
-          message: `A(z) „${job.title}” pozíció betöltésre került, a kiválasztási folyamat lezárult.`,
-          emailBodyHtml: `Kedves ${a.candidateName}!\n\nKöszönjük, hogy pályáztál a(z) ${job.company} „${job.title}” pozíciójára!\n\nA ClearJob azonnali visszajelzési garanciájának megfelelően tájékoztatunk, hogy a pozíciót egy másik jelölttel betöltöttük, így a kiválasztási folyamat lezárult.\n\nKöszönjük a befektetett idődet, és sok sikert kívánunk a további kereséshez!\n\nÜdvözlettel,\n${job.company} HR Csapat & ClearJob`,
+          subject: tr({ en: `ℹ️ Position filled / Closed: ${job.title} (${job.company})`, hu: `ℹ️ Pozíció betöltve / Lezárult: ${job.title} (${job.company})` }),
+          message: tr({ en: `The "${job.title}" position has been filled and the selection process is closed.`, hu: `A(z) „${job.title}” pozíció betöltésre került, a kiválasztási folyamat lezárult.` }),
+          emailBodyHtml: lang === "en" ? `Dear ${a.candidateName},\n\nThank you for applying for the "${job.title}" position at ${job.company}!\n\nIn line with ClearJob's instant feedback guarantee, we would like to inform you that the position has been filled with another candidate, so the selection process is now closed.\n\nThank you for your time, and we wish you every success in your search!\n\nBest regards,\n${job.company} HR Team & ClearJob` : `Kedves ${a.candidateName}!\n\nKöszönjük, hogy pályáztál a(z) ${job.company} „${job.title}” pozíciójára!\n\nA ClearJob azonnali visszajelzési garanciájának megfelelően tájékoztatunk, hogy a pozíciót egy másik jelölttel betöltöttük, így a kiválasztási folyamat lezárult.\n\nKöszönjük a befektetett idődet, és sok sikert kívánunk a további kereséshez!\n\nÜdvözlettel,\n${job.company} HR Csapat & ClearJob`,
           type: "position_filled",
         },
         [a.candidateId]
@@ -1018,7 +1038,7 @@ export default function App() {
     );
 
     showToast(
-      `„${job.title}” lezárva! ${affectedApps.length} függőben lévő jelentkező státusza „Pozíció betöltve” állapotra frissült.`
+      tr({ en: `"${job.title}" closed! ${affectedApps.length} pending applicant(s) updated to "Position filled".`, hu: `„${job.title}” lezárva! ${affectedApps.length} függőben lévő jelentkező státusza „Pozíció betöltve” állapotra frissült.` })
     );
   };
 
@@ -1029,15 +1049,15 @@ export default function App() {
     const { error } = await supabase.from("jobs").update({ is_closed: next }).eq("id", job.id);
     if (error) {
       setJobs((prev) => prev.map((j) => (j.id === job.id ? { ...j, isClosed: !next } : j)));
-      showToast(`Mentési hiba: ${error.message}`);
+      showToast(tr({ en: `Save error: ${error.message}`, hu: `Mentési hiba: ${error.message}` }));
       return;
     }
-    showToast(next ? `Hirdetés lezárva: ${job.title}` : `Hirdetés újranyitva: ${job.title}`);
+    showToast(next ? tr({ en: `Posting closed: ${job.title}`, hu: `Hirdetés lezárva: ${job.title}` }) : tr({ en: `Posting reopened: ${job.title}`, hu: `Hirdetés újranyitva: ${job.title}` }));
   };
 
   // Delete a job
   const handleDeleteJob = async (job: JobPosting) => {
-    if (!window.confirm(`Biztosan törlöd a(z) „${job.title}” hirdetést? A jelentkezések is törlődnek.`))
+    if (!window.confirm(tr({ en: `Are you sure you want to delete "${job.title}"? Its applications will be deleted too.`, hu: `Biztosan törlöd a(z) „${job.title}” hirdetést? A jelentkezések is törlődnek.` })))
       return;
     const prevJobs = jobs;
     setJobs((prev) => prev.filter((j) => j.id !== job.id));
@@ -1045,31 +1065,31 @@ export default function App() {
     const { error } = await supabase.from("jobs").delete().eq("id", job.id);
     if (error) {
       setJobs(prevJobs);
-      showToast(`Törlés sikertelen: ${error.message}`);
+      showToast(tr({ en: `Delete failed: ${error.message}`, hu: `Törlés sikertelen: ${error.message}` }));
       return;
     }
-    showToast(`Hirdetés törölve: ${job.title}`);
+    showToast(tr({ en: `Posting deleted: ${job.title}`, hu: `Hirdetés törölve: ${job.title}` }));
   };
 
   // CV upload (profile)
   const handleCvUpload = async (file: File) => {
     if (!uid) return;
-    showToast("Önéletrajz feltöltése folyamatban...");
+    showToast(tr({ en: "Uploading CV...", hu: "Önéletrajz feltöltése folyamatban..." }));
     const path = await uploadCv(uid, file);
     if (!path) {
-      showToast("Az önéletrajz feltöltése nem sikerült.");
+      showToast(tr({ en: "CV upload failed.", hu: "Az önéletrajz feltöltése nem sikerült." }));
       return;
     }
     skipProfileSaveRef.current = true;
     setCandidateProfile((prev) => ({ ...prev, cvFileName: cvNameFromPath(path) }));
-    showToast(`Új önéletrajz feltöltve: ${file.name}`);
+    showToast(tr({ en: `New CV uploaded: ${file.name}`, hu: `Új önéletrajz feltöltve: ${file.name}` }));
   };
 
   // Create or Edit Job Posting with simulated payment
   const handleSaveJobPosting = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!uid || userRole !== "employer") {
-      showToast("Hirdetés feladásához jelentkezz be munkáltatói fiókkal!");
+      showToast(tr({ en: "Please sign in with an employer account to post a job!", hu: "Hirdetés feladásához jelentkezz be munkáltatói fiókkal!" }));
       return;
     }
     const reqArray = jobForm.requirementsText
@@ -1098,14 +1118,14 @@ export default function App() {
       const { error } = await supabase.from("jobs").update(jobToRow(patch)).eq("id", before.id);
       if (error) {
         setJobs((prev) => prev.map((j) => (j.id === before.id ? before : j)));
-        showToast(`Mentési hiba: ${error.message}`);
+        showToast(tr({ en: `Save error: ${error.message}`, hu: `Mentési hiba: ${error.message}` }));
         return;
       }
-      showToast(`Hirdetés frissítve: ${jobForm.title}`);
+      showToast(tr({ en: `Posting updated: ${jobForm.title}`, hu: `Hirdetés frissítve: ${jobForm.title}` }));
     } else {
       const company = jobForm.company || employerAccount.company;
       const newJob: Partial<JobPosting> = {
-        title: jobForm.title || "Új pozíció",
+        title: jobForm.title || tr({ en: "New position", hu: "Új pozíció" }),
         company,
         companyLogoText: company.slice(0, 2).toUpperCase(),
         location: jobForm.location,
@@ -1118,17 +1138,17 @@ export default function App() {
         isClosed: false,
         description:
           jobForm.description ||
-          "Transzparens kiválasztási folyamattal és garantált visszajelzéssel keresünk új csapattagot.",
+          tr({ en: "We are looking for a new team member with a transparent selection process and guaranteed feedback.", hu: "Transzparens kiválasztási folyamattal és garantált visszajelzéssel keresünk új csapattagot." }),
         requirements: reqArray,
         benefits: [
-          "100% transzparens, garantált visszajelzésű kiválasztás",
-          "Rugalmas hibrid / távmunka",
-          "Modern eszközpark és éves képzési keret",
+          tr({ en: "100% transparent selection with guaranteed feedback", hu: "100% transzparens, garantált visszajelzésű kiválasztás" }),
+          tr({ en: "Flexible hybrid / remote work", hu: "Rugalmas hibrid / távmunka" }),
+          tr({ en: "Modern equipment and annual training budget", hu: "Modern eszközpark és éves képzési keret" }),
         ],
         availableSlots: [3, 5, 7].map((d) => {
           const dt = new Date();
           dt.setDate(dt.getDate() + d);
-          return `${dt.toLocaleDateString("hu-HU", { year: "numeric", month: "short", day: "numeric", weekday: "long" })} 10:00 – 10:45`;
+          return `${dt.toLocaleDateString(dateLocale, { year: "numeric", month: "short", day: "numeric", weekday: "long" })} 10:00 – 10:45`;
         }),
         packageTier: jobForm.packageTier,
       };
@@ -1138,7 +1158,7 @@ export default function App() {
         .select(JOB_SELECT)
         .single();
       if (error || !data) {
-        showToast(`A hirdetés mentése nem sikerült: ${error?.message ?? "ismeretlen hiba"}`);
+        showToast(tr({ en: `Failed to save the posting: ${error?.message ?? "unknown error"}`, hu: `A hirdetés mentése nem sikerült: ${error?.message ?? "ismeretlen hiba"}` }));
         return;
       }
       const saved = rowToJob(data);
@@ -1146,7 +1166,7 @@ export default function App() {
       setSelectedEmployerJobId(saved.id);
       setJobModalOpen(false);
       setEditingJob(null);
-      showToast(`Hirdetés közzétéve (${jobForm.packageTier})!`);
+      showToast(tr({ en: `Posting published (${jobForm.packageTier})!`, hu: `Hirdetés közzétéve (${jobForm.packageTier})!` }));
     }
   };
 
@@ -1179,11 +1199,11 @@ export default function App() {
                     ClearJob
                   </span>
                   <span className="rounded-full bg-[#D1E2DC] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#1C352D]">
-                    100% Transzparens ATS
+                    {tr({ en: "100% Transparent ATS", hu: "100% Transzparens ATS" })}
                   </span>
                 </div>
                 <p className="text-[11px] text-[#D1E2DC]/80 hidden sm:block">
-                  Kölcsönös elszámoltathatóság · Valós idejű CV-követés · AI HR Asszisztens
+                  {tr({ en: "Mutual accountability · Real-time CV tracking · AI HR Assistant", hu: "Kölcsönös elszámoltathatóság · Valós idejű CV-követés · AI HR Asszisztens" })}
                 </p>
               </div>
             </button>
@@ -1200,7 +1220,7 @@ export default function App() {
                 }`}
               >
                 <Briefcase className="h-4 w-4" />
-                <span>Állásbörze ({jobs.filter((j) => !j.isClosed).length})</span>
+                <span>{tr({ en: "Job board", hu: "Állásbörze" })} ({jobs.filter((j) => !j.isClosed).length})</span>
               </button>
               <button
                 type="button"
@@ -1220,7 +1240,7 @@ export default function App() {
                 }`}
               >
                 <User className="h-4 w-4" />
-                <span>Munkavállalói Pult ({myApplications.length})</span>
+                <span>{tr({ en: "Candidate dashboard", hu: "Munkavállalói Pult" })} ({myApplications.length})</span>
               </button>
               <button
                 type="button"
@@ -1240,7 +1260,7 @@ export default function App() {
                 }`}
               >
                 <Building2 className="h-4 w-4" />
-                <span>Munkáltatói / HR ATS</span>
+                <span>{tr({ en: "Employer / HR ATS", hu: "Munkáltatói / HR ATS" })}</span>
               </button>
               <button
                 type="button"
@@ -1252,13 +1272,13 @@ export default function App() {
                 }`}
               >
                 <Award className="h-4 w-4" />
-                <span>Munkáltatóknak & Árak</span>
+                <span>{tr({ en: "For employers & Pricing", hu: "Munkáltatóknak & Árak" })}</span>
               </button>
             </nav>
 
             {/* Right controls: Demo Switcher + Login/Register + Notifications Bell */}
             <div className="flex flex-wrap items-center gap-2">
-              {/* Explicit Auth / Account Button */}
+              <LangSwitcher dark />
               {userRole === "guest" ? (
                 <button
                   type="button"
@@ -1269,14 +1289,14 @@ export default function App() {
                   className="inline-flex items-center gap-1.5 rounded-xl bg-[#D1E2DC] hover:bg-white px-3.5 py-2 text-xs font-extrabold text-[#1C352D] shadow transition cursor-pointer"
                 >
                   <UserPlus className="h-3.5 w-3.5" />
-                  <span>Belépés / Regisztráció</span>
+                  <span>{tr({ en: "Sign in / Register", hu: "Belépés / Regisztráció" })}</span>
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => setActiveTab(userRole)}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 hover:bg-white/20 px-3 py-2 text-xs font-semibold text-[#D1E2DC] transition cursor-pointer border border-white/15"
-                  title="Saját vezérlőpult"
+                  title={tr({ en: "My dashboard", hu: "Saját vezérlőpult" })}
                 >
                   <LogIn className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">
@@ -1295,7 +1315,7 @@ export default function App() {
                   markAllNotificationsRead();
                 }}
                 className="relative flex items-center gap-1.5 rounded-xl bg-[#4A7C6F]/40 hover:bg-[#4A7C6F] px-3 py-2 text-xs font-semibold text-white transition cursor-pointer border border-[#D1E2DC]/30"
-                title="Küldött értesítések naplója és E-mail szimuláció"
+                title={tr({ en: "Sent notifications log and email simulation", hu: "Küldött értesítések naplója és E-mail szimuláció" })}
               >
                 <Bell className="h-4 w-4 text-[#D1E2DC]" />
                 {unreadCount > 0 && (
@@ -1318,10 +1338,10 @@ export default function App() {
                 <Bell className="h-5 w-5 text-[#D1E2DC]" />
                 <div>
                   <h3 className="font-display text-base font-bold">
-                    Küldött értesítések naplója ({notifications.length})
+                    {tr({ en: "Sent notifications log", hu: "Küldött értesítések naplója" })} ({notifications.length})
                   </h3>
                   <p className="text-xs text-[#D1E2DC]/80">
-                    Alkalmazáson belüli értesítések + Szimulált e-mail előnézet
+                    {tr({ en: "In-app notifications + Simulated email preview", hu: "Alkalmazáson belüli értesítések + Szimulált e-mail előnézet" })}
                   </p>
                 </div>
               </div>
@@ -1353,24 +1373,24 @@ export default function App() {
                       }`}
                     >
                       {n.recipientRole === "candidate"
-                        ? "👩‍💻 Munkavállalónak"
+                        ? tr({ en: "👩‍💻 To candidate", hu: "👩‍💻 Munkavállalónak" })
                         : n.recipientRole === "employer"
-                        ? "🏢 Munkáltatónak / HR-nek"
-                        : "🔄 Mindkét félnek"}
+                        ? tr({ en: "🏢 To employer / HR", hu: "🏢 Munkáltatónak / HR-nek" })
+                        : tr({ en: "🔄 To both parties", hu: "🔄 Mindkét félnek" })}
                     </span>
                     <span className="text-xs text-[#64748B]">{n.createdAt}</span>
                   </div>
                   <h4 className="font-display text-sm font-bold text-[#1C352D]">{n.subject}</h4>
                   <p className="text-xs text-[#1C352D]/80 leading-relaxed">{n.message}</p>
                   <div className="flex items-center justify-between pt-1 border-t border-[#F3F6F4]">
-                    <span className="text-[11px] text-[#64748B]">Címzett: {n.recipientEmail}</span>
+                    <span className="text-[11px] text-[#64748B]">{tr({ en: "Recipient:", hu: "Címzett:" })} {n.recipientEmail}</span>
                     <button
                       type="button"
                       onClick={() => setPreviewEmailNotif(n)}
                       className="inline-flex items-center gap-1.5 rounded-lg bg-[#D1E2DC]/70 hover:bg-[#4A7C6F] hover:text-white px-3 py-1.5 text-xs font-semibold text-[#1C352D] transition cursor-pointer"
                     >
                       <Mail className="h-3.5 w-3.5" />
-                      <span>Szimulált E-mail Előnézet</span>
+                      <span>{tr({ en: "Simulated email preview", hu: "Szimulált E-mail Előnézet" })}</span>
                     </button>
                   </div>
                 </div>
@@ -1388,7 +1408,7 @@ export default function App() {
               <div className="flex items-center gap-2">
                 <Mail className="h-5 w-5 text-[#D1E2DC]" />
                 <span className="font-display font-bold text-sm">
-                  Kimenő E-mail Értesítő Szimuláció (SMTP Napló)
+                  {tr({ en: "Outgoing email notification simulation (SMTP log)", hu: "Kimenő E-mail Értesítő Szimuláció (SMTP Napló)" })}
                 </span>
               </div>
               <button
@@ -1402,15 +1422,15 @@ export default function App() {
             <div className="p-6 space-y-4">
               <div className="rounded-xl bg-[#F3F6F4] p-3.5 text-xs space-y-1.5 border border-[#DCE7E2]">
                 <div>
-                  <strong className="text-[#4A7C6F]">Feladó:</strong> ClearJob Transzparens
-                  Értesítő &lt;ertesites@clearjob.hu&gt;
+                  <strong className="text-[#4A7C6F]">{tr({ en: "From:", hu: "Feladó:" })}</strong> {tr({ en: "ClearJob Transparent Notifier", hu: "ClearJob Transzparens Értesítő" })}{" "}
+                  &lt;ertesites@clearjob.hu&gt;
                 </div>
                 <div>
-                  <strong className="text-[#4A7C6F]">Címzett:</strong>{" "}
+                  <strong className="text-[#4A7C6F]">{tr({ en: "To:", hu: "Címzett:" })}</strong>{" "}
                   {previewEmailNotif.recipientName} &lt;{previewEmailNotif.recipientEmail}&gt;
                 </div>
                 <div>
-                  <strong className="text-[#4A7C6F]">Tárgy:</strong> {previewEmailNotif.subject}
+                  <strong className="text-[#4A7C6F]">{tr({ en: "Subject:", hu: "Tárgy:" })}</strong> {previewEmailNotif.subject}
                 </div>
               </div>
               <div className="rounded-2xl border border-[#DCE7E2] bg-white p-5 text-sm leading-relaxed whitespace-pre-line text-[#1C352D]">
@@ -1442,19 +1462,30 @@ export default function App() {
                 <div className="lg:col-span-8 space-y-4">
                   <div className="inline-flex items-center gap-2 rounded-full bg-[#D1E2DC]/15 border border-[#D1E2DC]/35 px-3.5 py-1.5 text-xs font-semibold text-[#D1E2DC]">
                     <ShieldCheck className="h-4 w-4 text-[#D1E2DC]" />
-                    <span>100% Transzparens Állásportál & Kölcsönös Elszámoltathatóság</span>
+                    <span>{tr({ en: "100% Transparent Job Platform & Mutual Accountability", hu: "100% Transzparens Állásportál & Kölcsönös Elszámoltathatóság" })}</span>
                   </div>
                   <h1 className="font-display text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight">
-                    Nincs több válasz nélküli jelentkezés —{" "}
+                    {tr({ en: "No more unanswered applications —", hu: "Nincs több válasz nélküli jelentkezés —" })}{" "}
                     <span className="text-[#D1E2DC]">
-                      kövesd valós időben, hol tart az önéletrajzod.
+                      {tr({ en: "track where your CV stands in real time.", hu: "kövesd valós időben, hol tart az önéletrajzod." })}
                     </span>
                   </h1>
                   <p className="text-base sm:text-lg text-[#D1E2DC]/90 max-w-2xl leading-relaxed">
+                    {lang === "en" ? (
+                      <>
+                        On ClearJob every job posting publicly shows the employer's{" "}
+                        <strong className="text-white">average response time</strong>, its{" "}
+                        <strong className="text-white">reliability rate</strong> and{" "}
+                        <strong className="text-white">your own AI match pre-test</strong>.
+                      </>
+                    ) : (
+                      <>
                     A ClearJobon minden álláshirdetés mellett nyilvános a munkáltató{" "}
                     <strong className="text-white">átlagos válaszadási ideje</strong>, a{" "}
                     <strong className="text-white">megbízhatósági rátája</strong> és a{" "}
                     <strong className="text-white">saját AI illeszkedési előteszted</strong>.
+                      </>
+                    )}
                   </p>
                 </div>
 
@@ -1462,7 +1493,7 @@ export default function App() {
                 <div className="lg:col-span-4 rounded-2xl bg-white/10 backdrop-blur-md p-5 border border-[#D1E2DC]/25 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold uppercase tracking-wider text-[#D1E2DC]">
-                      Élő Fiók & Platform Státusz
+                      {tr({ en: "Live account & platform status", hu: "Élő Fiók & Platform Státusz" })}
                     </span>
                     <button
                       type="button"
@@ -1472,33 +1503,33 @@ export default function App() {
                       }}
                       className="text-[11px] font-bold underline text-[#D1E2DC] hover:text-white cursor-pointer"
                     >
-                      + Új fiók regisztrációja
+                      {tr({ en: "+ Register a new account", hu: "+ Új fiók regisztrációja" })}
                     </button>
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="rounded-xl bg-black/20 p-3">
                       <div className="text-2xl font-display font-extrabold text-white">100%</div>
                       <div className="text-[11px] text-[#D1E2DC]/80">
-                        Kötelező HR indoklás elutasításnál
+                        {tr({ en: "Mandatory HR justification on rejection", hu: "Kötelező HR indoklás elutasításnál" })}
                       </div>
                     </div>
                     <div className="rounded-xl bg-black/20 p-3">
                       <div className="text-2xl font-display font-extrabold text-[#D1E2DC]">
-                        1,6 nap
+                        {tr({ en: "1.6 days", hu: "1,6 nap" })}
                       </div>
                       <div className="text-[11px] text-[#D1E2DC]/80">
-                        Átlagos első HR visszajelzési idő
+                        {tr({ en: "Average first HR response time", hu: "Átlagos első HR visszajelzési idő" })}
                       </div>
                     </div>
                   </div>
                   <div className="flex items-center justify-between text-xs pt-1 text-[#D1E2DC]">
-                    <span>Bejelentkezve mint:</span>
+                    <span>{tr({ en: "Signed in as:", hu: "Bejelentkezve mint:" })}</span>
                     <span className="font-bold text-white">
                       {userRole === "candidate"
                         ? `👩‍💻 ${candidateProfile.name}`
                         : userRole === "employer"
                         ? `🏢 ${employerAccount.company}`
-                        : "🔒 Vendég (Nincs belépve)"}
+                        : tr({ en: "🔒 Guest (not signed in)", hu: "🔒 Vendég (Nincs belépve)" })}
                     </span>
                   </div>
                 </div>
@@ -1513,7 +1544,7 @@ export default function App() {
                       type="text"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Munkakör, készség (pl. React, Figma) vagy cég..."
+                      placeholder={tr({ en: "Job title, skill (e.g. React, Figma) or company...", hu: "Munkakör, készség (pl. React, Figma) vagy cég..." })}
                       className="w-full rounded-xl border border-[#DCE7E2] bg-[#F3F6F4] pl-10 pr-4 py-2.5 text-sm text-[#1C352D] placeholder:text-[#64748B] focus:border-[#4A7C6F] focus:outline-none"
                     />
                   </div>
@@ -1524,9 +1555,9 @@ export default function App() {
                       onChange={(e) => setLocationFilter(e.target.value)}
                       className="w-full rounded-xl border border-[#DCE7E2] bg-[#F3F6F4] px-3 py-2.5 text-sm text-[#1C352D] focus:border-[#4A7C6F] focus:outline-none"
                     >
-                      <option value="Összes">📍 Összes helyszín</option>
+                      <option value="Összes">{tr({ en: "📍 All locations", hu: "📍 Összes helyszín" })}</option>
                       <option value="Budapest">Budapest</option>
-                      <option value="Távmunka">Távmunka</option>
+                      <option value="Távmunka">{workModeLabel("Távmunka")}</option>
                       <option value="Győr">Győr</option>
                       <option value="Debrecen">Debrecen</option>
                     </select>
@@ -1538,10 +1569,10 @@ export default function App() {
                       onChange={(e) => setWorkModeFilter(e.target.value)}
                       className="w-full rounded-xl border border-[#DCE7E2] bg-[#F3F6F4] px-3 py-2.5 text-sm text-[#1C352D] focus:border-[#4A7C6F] focus:outline-none"
                     >
-                      <option value="Összes">🏠 Munkavégzés módja</option>
-                      <option value="Távmunka">Távmunka</option>
-                      <option value="Hibrid">Hibrid</option>
-                      <option value="Irodai">Irodai</option>
+                      <option value="Összes">{tr({ en: "🏠 Work mode", hu: "🏠 Munkavégzés módja" })}</option>
+                      <option value="Távmunka">{workModeLabel("Távmunka")}</option>
+                      <option value="Hibrid">{workModeLabel("Hibrid")}</option>
+                      <option value="Irodai">{workModeLabel("Irodai")}</option>
                     </select>
                   </div>
 
@@ -1551,7 +1582,7 @@ export default function App() {
                       onChange={(e) => setExperienceFilter(e.target.value)}
                       className="w-full rounded-xl border border-[#DCE7E2] bg-[#F3F6F4] px-3 py-2.5 text-sm text-[#1C352D] focus:border-[#4A7C6F] focus:outline-none"
                     >
-                      <option value="Összes">🎓 Tapasztalati szint</option>
+                      <option value="Összes">{tr({ en: "🎓 Experience level", hu: "🎓 Tapasztalati szint" })}</option>
                       <option value="Junior">Junior</option>
                       <option value="Medior">Medior</option>
                       <option value="Senior">Senior</option>
@@ -1564,10 +1595,10 @@ export default function App() {
                       onChange={(e) => setMinSalaryFilter(Number(e.target.value))}
                       className="w-full rounded-xl border border-[#DCE7E2] bg-[#F3F6F4] px-3 py-2.5 text-sm text-[#1C352D] focus:border-[#4A7C6F] focus:outline-none"
                     >
-                      <option value={0}>💰 Összes bérsáv</option>
-                      <option value={800000}>Bruttó 800 000 Ft+</option>
-                      <option value={1000000}>Bruttó 1 000 000 Ft+</option>
-                      <option value={1200000}>Bruttó 1 200 000 Ft+</option>
+                      <option value={0}>{tr({ en: "💰 All salary ranges", hu: "💰 Összes bérsáv" })}</option>
+                      <option value={800000}>{tr({ en: "Gross", hu: "Bruttó" })} 800 000 Ft+</option>
+                      <option value={1000000}>{tr({ en: "Gross", hu: "Bruttó" })} 1 000 000 Ft+</option>
+                      <option value={1200000}>{tr({ en: "Gross", hu: "Bruttó" })} 1 200 000 Ft+</option>
                     </select>
                   </div>
                 </div>
@@ -1580,18 +1611,16 @@ export default function App() {
             <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
               <div>
                 <h2 className="font-display text-2xl font-extrabold text-[#1C352D]">
-                  Nyitott, garantált visszajelzésű pozíciók ({filteredJobs.length})
+                  {tr({ en: "Open positions with guaranteed feedback", hu: "Nyitott, garantált visszajelzésű pozíciók" })} ({filteredJobs.length})
                 </h2>
                 <p className="text-sm text-[#64748B]">
-                  Kattints bármelyik hirdetésre az AI Önéletrajz-Előteszthez és az 1-kattintásos
-                  jelentkezéshez.
+                  {tr({ en: "Click any posting for the AI CV Pre-Test and 1-click application.", hu: "Kattints bármelyik hirdetésre az AI Önéletrajz-Előteszthez és az 1-kattintásos jelentkezéshez." })}
                 </p>
               </div>
               <div className="flex items-center gap-2 text-xs text-[#4A7C6F] font-semibold bg-[#D1E2DC]/60 px-3.5 py-2 rounded-xl">
                 <Sparkles className="h-4 w-4" />
                 <span>
-                  Minden hirdetésen látod az előzetes AI illeszkedési pontszámodat még jelentkezés
-                  előtt!
+                  {tr({ en: "See your preliminary AI match score on every posting before you apply!", hu: "Minden hirdetésen látod az előzetes AI illeszkedési pontszámodat még jelentkezés előtt!" })}
                 </span>
               </div>
             </div>
@@ -1600,10 +1629,10 @@ export default function App() {
               {filteredJobs.length === 0 && (
                 <div className="md:col-span-2 rounded-2xl bg-white p-8 text-center text-sm text-[#64748B] border border-[#DCE7E2]">
                   {jobsLoading
-                    ? "Álláshirdetések betöltése..."
+                    ? tr({ en: "Loading job postings...", hu: "Álláshirdetések betöltése..." })
                     : jobs.length === 0
-                    ? "Jelenleg nincs elérhető álláshirdetés. Nézz vissza hamarosan!"
-                    : "Nincs a szűrési feltételeknek megfelelő hirdetés."}
+                    ? tr({ en: "No job postings available right now. Check back soon!", hu: "Jelenleg nincs elérhető álláshirdetés. Nézz vissza hamarosan!" })
+                    : tr({ en: "No postings match your filters.", hu: "Nincs a szűrési feltételeknek megfelelő hirdetés." })}
                 </div>
               )}
               {filteredJobs.map((job) => {
@@ -1637,7 +1666,7 @@ export default function App() {
                               </span>
                               {isHighReliability && (
                                 <span className="inline-flex items-center gap-1 rounded-full bg-[#15803D]/10 px-2 py-0.5 text-[10px] font-bold text-[#15803D]">
-                                  ✓ Hitelesített Transzparens Cég
+                                  {tr({ en: "✓ Verified Transparent Company", hu: "✓ Hitelesített Transzparens Cég" })}
                                 </span>
                               )}
                               <span className="text-xs text-[#64748B]">· {job.postedAt}</span>
@@ -1651,22 +1680,22 @@ export default function App() {
                         <div className="flex flex-col items-end gap-1.5">
                           {job.isClosed ? (
                             <span className="rounded-full bg-[#64748B]/15 px-3 py-1 text-xs font-bold text-[#64748B]">
-                              Pozíció betöltve / Lezárult
+                              {tr({ en: "Position filled / Closed", hu: "Pozíció betöltve / Lezárult" })}
                             </span>
                           ) : myApp ? (
                             <span
                               className={`rounded-full px-3 py-1 text-xs font-bold border ${
-                                STATUS_CONFIG[myApp.status].bgClass
-                              } ${STATUS_CONFIG[myApp.status].textClass} ${
-                                STATUS_CONFIG[myApp.status].borderClass
+                                STATUS_CONFIG_L[myApp.status].bgClass
+                              } ${STATUS_CONFIG_L[myApp.status].textClass} ${
+                                STATUS_CONFIG_L[myApp.status].borderClass
                               }`}
                             >
-                              Jelentkeztél: {STATUS_CONFIG[myApp.status].shortLabel}
+                              {tr({ en: "Applied:", hu: "Jelentkeztél:" })} {STATUS_CONFIG_L[myApp.status].shortLabel}
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 rounded-full bg-[#D1E2DC] border border-[#4A7C6F]/40 px-3 py-1 text-xs font-extrabold text-[#1C352D]">
                               <Sparkles className="h-3.5 w-3.5 text-[#4A7C6F]" />
-                              <span>AI Előteszt: {aiPreTest.score}% egyezés</span>
+                              <span>{tr({ en: `AI Pre-Test: ${aiPreTest.score}% match`, hu: `AI Előteszt: ${aiPreTest.score}% egyezés` })}</span>
                             </span>
                           )}
                         </div>
@@ -1679,10 +1708,10 @@ export default function App() {
                           {job.location}
                         </span>
                         <span className="inline-flex items-center gap-1 rounded-lg bg-[#F3F6F4] px-2.5 py-1 text-xs font-medium text-[#1C352D]">
-                          {job.workMode}
+                          {workModeLabel(job.workMode)}
                         </span>
                         <span className="inline-flex items-center gap-1 rounded-lg bg-[#F3F6F4] px-2.5 py-1 text-xs font-medium text-[#1C352D]">
-                          {job.experienceLevel} szint
+                          {job.experienceLevel} {tr({ en: "level", hu: "szint" })}
                         </span>
                         <span className="inline-flex items-center gap-1 rounded-lg bg-[#D1E2DC]/70 px-3 py-1 text-xs font-bold text-[#1C352D]">
                           {job.salaryRange}
@@ -1703,29 +1732,29 @@ export default function App() {
                               ? "bg-[#15803D]/12 text-[#15803D]"
                               : "bg-[#BE123C]/12 text-[#BE123C]"
                           }`}
-                          title="Munkavállalói visszajelzések és megtartott interjúk alapján számított hitelesített mutató"
+                          title={tr({ en: "Verified score based on candidate feedback and interviews held", hu: "Munkavállalói visszajelzések és megtartott interjúk alapján számított hitelesített mutató" })}
                         >
                           {isHighReliability ? (
                             <ShieldCheck className="h-4 w-4" />
                           ) : (
                             <AlertTriangle className="h-4 w-4" />
                           )}
-                          <span>Megbízhatósági ráta: {job.reliabilityRate}%</span>
+                          <span>{tr({ en: "Reliability rate:", hu: "Megbízhatósági ráta:" })} {job.reliabilityRate}%</span>
                           {job.reliabilityIncidents > 0 && (
                             <span className="underline">
-                              ({job.reliabilityIncidents} jelzett elmaradt interjú)
+                              ({job.reliabilityIncidents} {tr({ en: "reported missed interview(s)", hu: "jelzett elmaradt interjú" })})
                             </span>
                           )}
                         </span>
 
                         <span className="inline-flex items-center gap-1 rounded-xl bg-[#F3F6F4] px-2.5 py-1.5 text-xs font-semibold text-[#1C352D]">
                           <Clock className="h-3.5 w-3.5 text-[#4A7C6F]" />
-                          <span>Átl. válasz: {job.avgResponseTime}</span>
+                          <span>{tr({ en: "Avg. response:", hu: "Átl. válasz:" })} {job.avgResponseTime}</span>
                         </span>
                       </div>
 
                       <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1C352D] group-hover:text-[#4A7C6F]">
-                        <span>AI Előteszt & Jelentkezés</span>
+                        <span>{tr({ en: "AI Pre-Test & Apply", hu: "AI Előteszt & Jelentkezés" })}</span>
                         <ArrowRight className="h-4 w-4" />
                       </span>
                     </div>
@@ -1741,10 +1770,10 @@ export default function App() {
               <div className="flex flex-wrap items-end justify-between gap-4">
                 <div>
                   <span className="rounded-full bg-[#D1E2DC] px-3 py-1 text-xs font-bold uppercase tracking-wider text-[#1C352D]">
-                    Miért váltanak a jelöltek és a cégek a ClearJobra?
+                    {tr({ en: "Why are candidates and companies switching to ClearJob?", hu: "Miért váltanak a jelöltek és a cégek a ClearJobra?" })}
                   </span>
                   <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[#1C352D] mt-2">
-                    Hagyományos állásportálok vs. ClearJob Transzparens ATS
+                    {tr({ en: "Traditional job boards vs. ClearJob Transparent ATS", hu: "Hagyományos állásportálok vs. ClearJob Transzparens ATS" })}
                   </h2>
                 </div>
                 <button
@@ -1752,7 +1781,7 @@ export default function App() {
                   onClick={() => setActiveTab("pricing")}
                   className="inline-flex items-center gap-2 rounded-xl bg-[#1C352D] hover:bg-[#4A7C6F] px-5 py-2.5 text-xs font-bold text-white transition cursor-pointer"
                 >
-                  <span>Munkáltatói csomagok és árak megtekintése</span>
+                  <span>{tr({ en: "View employer packages and pricing", hu: "Munkáltatói csomagok és árak megtekintése" })}</span>
                   <ArrowRight className="h-4 w-4" />
                 </button>
               </div>
@@ -1761,61 +1790,61 @@ export default function App() {
                 <table className="w-full text-left border-collapse text-xs sm:text-sm">
                   <thead>
                     <tr className="border-b-2 border-[#DCE7E2] text-[#1C352D]">
-                      <th className="py-3.5 px-4 font-display font-extrabold">Szempont</th>
+                      <th className="py-3.5 px-4 font-display font-extrabold">{tr({ en: "Criterion", hu: "Szempont" })}</th>
                       <th className="py-3.5 px-4 font-display font-bold text-[#64748B]">
-                        Hagyományos állásportálok
+                        {tr({ en: "Traditional job boards", hu: "Hagyományos állásportálok" })}
                       </th>
                       <th className="py-3.5 px-4 font-display font-extrabold text-[#1C352D] bg-[#D1E2DC]/40 rounded-t-xl">
-                        ✦ ClearJob.hu (Transzparens ATS & AI)
+                        {tr({ en: "✦ ClearJob.hu (Transparent ATS & AI)", hu: "✦ ClearJob.hu (Transzparens ATS & AI)" })}
                       </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#F3F6F4]">
                     <tr>
-                      <td className="py-3.5 px-4 font-bold">Mi történik a jelentkezés után?</td>
+                      <td className="py-3.5 px-4 font-bold">{tr({ en: "What happens after you apply?", hu: "Mi történik a jelentkezés után?" })}</td>
                       <td className="py-3.5 px-4 text-[#64748B]">
-                        „Fekete lyuk” — a pályázók 72%-a soha nem kap választ
+                        {tr({ en: "A \"black hole\" — 72% of applicants never hear back", hu: "„Fekete lyuk” — a pályázók 72%-a soha nem kap választ" })}
                       </td>
                       <td className="py-3.5 px-4 font-semibold text-[#15803D] bg-[#D1E2DC]/20">
-                        ✓ Valós idejű, 5 lépcsős folyamatkövető + vállalt válaszidő
+                        {tr({ en: "✓ Real-time 5-step progress tracker + committed response time", hu: "✓ Valós idejű, 5 lépcsős folyamatkövető + vállalt válaszidő" })}
                       </td>
                     </tr>
                     <tr>
-                      <td className="py-3.5 px-4 font-bold">Elutasítás módja</td>
+                      <td className="py-3.5 px-4 font-bold">{tr({ en: "How rejections are handled", hu: "Elutasítás módja" })}</td>
                       <td className="py-3.5 px-4 text-[#64748B]">
-                        Teljes csend (ghosting) vagy üres sablonüzenet hónapok múlva
+                        {tr({ en: "Total silence (ghosting) or an empty template message months later", hu: "Teljes csend (ghosting) vagy üres sablonüzenet hónapok múlva" })}
                       </td>
                       <td className="py-3.5 px-4 font-semibold text-[#15803D] bg-[#D1E2DC]/20">
-                        ✓ Kötelező, építő szakmai HR indoklás és azonnali értesítés
+                        {tr({ en: "✓ Mandatory, constructive HR justification and instant notification", hu: "✓ Kötelező, építő szakmai HR indoklás és azonnali értesítés" })}
                       </td>
                     </tr>
                     <tr>
                       <td className="py-3.5 px-4 font-bold">
-                        Elmaradt interjúk (No-show) kezelése
+                        {tr({ en: "Handling missed interviews (no-shows)", hu: "Elmaradt interjúk (No-show) kezelése" })}
                       </td>
                       <td className="py-3.5 px-4 text-[#64748B]">
-                        Nincs következménye sem a munkáltatóra, sem a pályázóra nézve
+                        {tr({ en: "No consequences for either the employer or the applicant", hu: "Nincs következménye sem a munkáltatóra, sem a pályázóra nézve" })}
                       </td>
                       <td className="py-3.5 px-4 font-semibold text-[#15803D] bg-[#D1E2DC]/20">
-                        ✓ Kétoldalú „Nem jelent meg” jegyzőkönyv & Nyilvános Megbízhatósági ráta (%)
+                        {tr({ en: "✓ Two-way \"No-show\" record & public reliability rate (%)", hu: "✓ Kétoldalú „Nem jelent meg” jegyzőkönyv & Nyilvános Megbízhatósági ráta (%)" })}
                       </td>
                     </tr>
                     <tr>
-                      <td className="py-3.5 px-4 font-bold">HR előszűrés & ATS rendszer</td>
+                      <td className="py-3.5 px-4 font-bold">{tr({ en: "HR screening & ATS", hu: "HR előszűrés & ATS rendszer" })}</td>
                       <td className="py-3.5 px-4 text-[#64748B]">
-                        Ömlesztett e-mailek vagy drága, külön előfizetéses ATS szoftver
+                        {tr({ en: "Piles of emails or expensive, separately subscribed ATS software", hu: "Ömlesztett e-mailek vagy drága, külön előfizetéses ATS szoftver" })}
                       </td>
                       <td className="py-3.5 px-4 font-semibold text-[#15803D] bg-[#D1E2DC]/20">
-                        ✓ Beépített Vizuális Kanban ATS + 0–100% AI Egyezési Pontszám
+                        {tr({ en: "✓ Built-in visual Kanban ATS + 0–100% AI match score", hu: "✓ Beépített Vizuális Kanban ATS + 0–100% AI Egyezési Pontszám" })}
                       </td>
                     </tr>
                     <tr>
-                      <td className="py-3.5 px-4 font-bold">Hirdetési díj munkáltatóknak</td>
+                      <td className="py-3.5 px-4 font-bold">{tr({ en: "Posting fee for employers", hu: "Hirdetési díj munkáltatóknak" })}</td>
                       <td className="py-3.5 px-4 text-[#64748B]">
-                        150 000 – 350 000 Ft / álláshirdetés (ATS nélkül)
+                        {tr({ en: "HUF 150,000 – 350,000 / job posting (without ATS)", hu: "150 000 – 350 000 Ft / álláshirdetés (ATS nélkül)" })}
                       </td>
                       <td className="py-3.5 px-4 font-extrabold text-[#1C352D] bg-[#D1E2DC]/40 rounded-b-xl">
-                        ✓ 29 900 Ft-tól (teljes Kanban ATS és AI előszűréssel együtt!)
+                        {tr({ en: "✓ From HUF 29,900 (including the full Kanban ATS and AI screening!)", hu: "✓ 29 900 Ft-tól (teljes Kanban ATS és AI előszűréssel együtt!)" })}
                       </td>
                     </tr>
                   </tbody>
@@ -1836,17 +1865,16 @@ export default function App() {
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2.5">
                 <span className="rounded-full bg-[#D1E2DC] px-3 py-0.5 text-xs font-bold text-[#1C352D]">
-                  Munkavállalói Vezérlőpult
-                </span>
+                  {tr({ en: "Candidate dashboard", hu: "Munkavállalói Vezérlőpult" })}                </span>
                 <span className="rounded-full bg-[#15803D] px-3 py-0.5 text-xs font-bold text-white">
                   {candidateProfile.reliabilityBadge}
                 </span>
               </div>
               <h1 className="font-display text-2xl sm:text-3xl font-extrabold">
-                Üdv, {candidateProfile.name}!
+                {tr({ en: "Welcome,", hu: "Üdv," })} {candidateProfile.name}!
               </h1>
               <p className="text-xs sm:text-sm text-[#D1E2DC]/85">
-                {candidateProfile.title} · Feltöltött CV:{" "}
+                {candidateProfile.title} · {tr({ en: "Uploaded CV:", hu: "Feltöltött CV:" })}{" "}
                 <strong className="text-white">{candidateProfile.cvFileName}</strong>
               </p>
               {candidateProfile.internalWarnings.length > 0 && (
@@ -1869,7 +1897,7 @@ export default function App() {
                       : "text-white hover:bg-white/10"
                   }`}
                 >
-                  📊 Jelentkezéseim követése ({myApplications.length})
+                  {tr({ en: "📊 Track my applications", hu: "📊 Jelentkezéseim követése" })} ({myApplications.length})
                 </button>
                 <button
                   type="button"
@@ -1880,17 +1908,17 @@ export default function App() {
                       : "text-white hover:bg-white/10"
                   }`}
                 >
-                  👤 Profilom & Önéletrajz
+                  {tr({ en: "👤 My profile & CV", hu: "👤 Profilom & Önéletrajz" })}
                 </button>
               </div>
               <button
                 type="button"
                 onClick={() => void handleLogout()}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 hover:bg-[#BE123C] px-3.5 py-2.5 text-xs font-bold text-white transition cursor-pointer"
-                title="Kijelentkezés a fiókból"
+                title={tr({ en: "Sign out of your account", hu: "Kijelentkezés a fiókból" })}
               >
                 <LogOut className="h-4 w-4" />
-                <span>Kilépés</span>
+                <span>{tr({ en: "Sign out", hu: "Kilépés" })}</span>
               </button>
             </div>
           </div>
@@ -1902,41 +1930,40 @@ export default function App() {
                 <div className="rounded-3xl bg-white p-10 text-center border border-[#DCE7E2] space-y-3">
                   <Briefcase className="h-10 w-10 text-[#4A7C6F] mx-auto" />
                   <h3 className="font-display text-xl font-extrabold text-[#1C352D]">
-                    Még nincs beadott jelentkezésed ezzel a profillal
+                    {tr({ en: "You haven't submitted any applications with this profile yet", hu: "Még nincs beadott jelentkezésed ezzel a profillal" })}
                   </h3>
                   <p className="text-xs sm:text-sm text-[#64748B] max-w-md mx-auto">
-                    Nyisd meg a publikus állásbörzét, nézd meg az előzetes AI illeszkedési
-                    pontszámodat, és jelentkezz 1 kattintással!
+                    {tr({ en: "Open the public job board, check your preliminary AI match score and apply with 1 click!", hu: "Nyisd meg a publikus állásbörzét, nézd meg az előzetes AI illeszkedési pontszámodat, és jelentkezz 1 kattintással!" })}
                   </p>
                   <button
                     type="button"
                     onClick={() => setActiveTab("jobs")}
                     className="rounded-xl bg-[#1C352D] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#4A7C6F] cursor-pointer"
                   >
-                    Irany az Állásbörze →
+                    {tr({ en: "Go to the job board →", hu: "Irany az Állásbörze →" })}
                   </button>
                 </div>
               ) : (
                 myApplications.map((app) => {
                   const job = jobs.find((j) => j.id === app.jobId);
-                  const statusMeta = STATUS_CONFIG[app.status];
+                  const statusMeta = STATUS_CONFIG_L[app.status];
                   const currentStep = statusMeta.stepOrder;
 
                   const steps = [
-                    { num: 1, title: "Beérkezett" },
-                    { num: 2, title: "AI és HR előszűrés" },
-                    { num: 3, title: "Elbírálás alatt" },
-                    { num: 4, title: "Visszaigazolva – Időpontegyeztetés" },
+                    { num: 1, title: STATUS_CONFIG_L.received.label },
+                    { num: 2, title: STATUS_CONFIG_L.ai_screening.label },
+                    { num: 3, title: STATUS_CONFIG_L.in_review.label },
+                    { num: 4, title: STATUS_CONFIG_L.confirmed.label },
                     {
                       num: 5,
                       title:
                         app.status === "rejected"
-                          ? "Elutasítva (Indoklással)"
+                          ? tr({ en: "Rejected (with justification)", hu: "Elutasítva (Indoklással)" })
                           : app.status === "position_filled"
-                          ? "Pozíció betöltve / Lezárult"
+                          ? STATUS_CONFIG_L.position_filled.label
                           : app.status === "no_show"
-                          ? "Interjú elmaradt / Megjegyzéssel lezárva"
-                          : "Végső döntés / Ajánlat",
+                          ? STATUS_CONFIG_L.no_show.label
+                          : tr({ en: "Final decision / Offer", hu: "Végső döntés / Ajánlat" }),
                     },
                   ];
 
@@ -1953,18 +1980,18 @@ export default function App() {
                               {job?.company}
                             </span>
                             <span className="text-xs text-[#64748B]">
-                              · Jelentkezés ideje: {app.appliedAt}
+                              · {tr({ en: "Applied:", hu: "Jelentkezés ideje:" })} {app.appliedAt}
                             </span>
                             <span className="inline-flex items-center gap-1 rounded-full bg-[#D1E2DC] px-2.5 py-0.5 text-xs font-bold text-[#1C352D]">
                               <Sparkles className="h-3 w-3 text-[#4A7C6F]" />
-                              AI Egyezés: {app.aiMatchScore}%
+                              {tr({ en: "AI match:", hu: "AI Egyezés:" })} {app.aiMatchScore}%
                             </span>
                           </div>
                           <h3 className="font-display text-xl sm:text-2xl font-extrabold text-[#1C352D] mt-1">
                             {job?.title}
                           </h3>
                           <p className="text-xs text-[#64748B] mt-0.5">
-                            {job?.location} · {job?.workMode} · {job?.salaryRange}
+                            {job?.location} · {job?.workMode ? workModeLabel(job.workMode) : ""} · {job?.salaryRange}
                           </p>
                         </div>
 
@@ -1980,7 +2007,7 @@ export default function App() {
                             <span>{statusMeta.label}</span>
                           </span>
                           <span className="text-[11px] text-[#64748B]">
-                            Utolsó frissítés: {app.updatedAt}
+                            {tr({ en: "Last updated:", hu: "Utolsó frissítés:" })} {app.updatedAt}
                           </span>
                         </div>
                       </div>
@@ -1988,7 +2015,7 @@ export default function App() {
                       {/* Visual Step-by-Step Progress Bar */}
                       <div>
                         <div className="text-xs font-bold uppercase tracking-wider text-[#4A7C6F] mb-3">
-                          Valós idejű kiválasztási folyamatjelző
+                          {tr({ en: "Real-time selection progress tracker", hu: "Valós idejű kiválasztási folyamatjelző" })}
                         </div>
                         <div className="grid gap-2.5 sm:grid-cols-5">
                           {steps.map((s) => {
@@ -2024,7 +2051,7 @@ export default function App() {
                                 className={`rounded-2xl border p-3 transition flex flex-col justify-between ${boxStyle}`}
                               >
                                 <div className="flex items-center justify-between text-[11px] font-bold opacity-80">
-                                  <span>{s.num}. LÉPÉS</span>
+                                  <span>{tr({ en: `STEP ${s.num}`, hu: `${s.num}. LÉPÉS` })}</span>
                                   {isCompleted && <Check className="h-3.5 w-3.5" />}
                                 </div>
                                 <div className="mt-1 text-xs font-bold leading-snug">{s.title}</div>
@@ -2043,12 +2070,12 @@ export default function App() {
                                 <div className="flex items-center gap-2 text-sm font-bold text-[#15803D]">
                                   <Calendar className="h-4 w-4" />
                                   <span>
-                                    Beépített Interjú Időpontegyeztető Naptár ({job.company})
+                                    {tr({ en: "Built-in interview scheduling calendar", hu: "Beépített Interjú Időpontegyeztető Naptár" })} ({job.company})
                                   </span>
                                 </div>
                                 {app.selectedInterviewSlot && (
                                   <span className="rounded-full bg-[#15803D] px-3 py-1 text-xs font-bold text-white">
-                                    ✓ Lefoglalt időpontod: {app.selectedInterviewSlot}
+                                    {tr({ en: "✓ Your booked slot:", hu: "✓ Lefoglalt időpontod:" })} {app.selectedInterviewSlot}
                                   </span>
                                 )}
                               </div>
@@ -2068,7 +2095,7 @@ export default function App() {
                                     >
                                       <div>{slot}</div>
                                       <div className="text-[10px] opacity-80 mt-0.5">
-                                        {isSelected ? "Kiválasztva" : "Kattints a foglaláshoz"}
+                                        {isSelected ? tr({ en: "Selected", hu: "Kiválasztva" }) : tr({ en: "Click to book", hu: "Kattints a foglaláshoz" })}
                                       </div>
                                     </button>
                                   );
@@ -2080,9 +2107,8 @@ export default function App() {
                           {/* Candidate Accountability Action: Report Employer No-Show / No Feedback */}
                           <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#DCE7E2]">
                             <div className="text-xs text-[#1C352D]/80">
-                              <strong>Kölcsönös elszámoltathatóság:</strong> A munkáltató nem
-                              jelent meg a leegyeztetett interjún, vagy lejárt az ígért
-                              visszajelzési határidő?
+                              <strong>{tr({ en: "Mutual accountability:", hu: "Kölcsönös elszámoltathatóság:" })}</strong>{" "}
+                              {tr({ en: "Did the employer miss the scheduled interview, or has the promised feedback deadline passed?", hu: "A munkáltató nem jelent meg a leegyeztetett interjún, vagy lejárt az ígért visszajelzési határidő?" })}
                             </div>
                             <button
                               type="button"
@@ -2093,7 +2119,7 @@ export default function App() {
                               className="inline-flex items-center gap-1.5 rounded-xl bg-[#BE123C]/12 hover:bg-[#BE123C] text-[#BE123C] hover:text-white border border-[#BE123C]/35 px-4 py-2 text-xs font-bold transition cursor-pointer"
                             >
                               <AlertTriangle className="h-4 w-4" />
-                              <span>Probléma / Nem jelentek meg az interjún</span>
+                              <span>{tr({ en: "Problem / Employer did not show up", hu: "Probléma / Nem jelentek meg az interjún" })}</span>
                             </button>
                           </div>
                         </div>
@@ -2103,7 +2129,7 @@ export default function App() {
                       {app.status === "rejected" && app.hrRejectionReason && (
                         <div className="rounded-2xl bg-[#BE123C]/8 border border-[#BE123C]/30 p-4 space-y-1.5">
                           <div className="text-xs font-bold uppercase tracking-wider text-[#BE123C]">
-                            Kötelező szakmai HR indoklás és visszajelzés
+                            {tr({ en: "Mandatory professional HR justification and feedback", hu: "Kötelező szakmai HR indoklás és visszajelzés" })}
                           </div>
                           <p className="text-sm text-[#1C352D] leading-relaxed">
                             „{app.hrRejectionReason}”
@@ -2117,7 +2143,7 @@ export default function App() {
                           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#BE123C]">
                             <AlertTriangle className="h-4 w-4" />
                             <span>
-                              Transzparencia Jegyzőkönyv – Interjú elmaradt / Megjegyzéssel lezárva
+                              {tr({ en: "Transparency record – Interview missed / Closed with note", hu: "Transzparencia Jegyzőkönyv – Interjú elmaradt / Megjegyzéssel lezárva" })}
                             </span>
                           </div>
                           <p className="text-sm font-medium text-[#1C352D]">{app.noShowReason}</p>
@@ -2128,8 +2154,8 @@ export default function App() {
                       <details className="group rounded-2xl bg-[#F3F6F4] p-4 border border-[#DCE7E2]">
                         <summary className="flex items-center justify-between text-xs font-bold text-[#1C352D] cursor-pointer">
                           <span>
-                            🕒 Teljes, módosíthatatlan státusznapló megtekintése (
-                            {app.timeline.length} esemény)
+                            {tr({ en: "🕒 View full, immutable status log (", hu: "🕒 Teljes, módosíthatatlan státusznapló megtekintése (" })}
+                            {app.timeline.length} {tr({ en: "events)", hu: "esemény)" })}
                           </span>
                           <span className="text-[#4A7C6F] group-open:rotate-90 transition">→</span>
                         </summary>
@@ -2139,7 +2165,7 @@ export default function App() {
                               <div className="flex flex-wrap items-center gap-2">
                                 <span className="font-bold text-[#1C352D]">{item.title}</span>
                                 <span className="rounded-md bg-[#D1E2DC] px-2 py-0.5 text-[10px] font-bold text-[#1C352D]">
-                                  {item.actor}
+                                  {actorLabel(item.actor)}
                                 </span>
                                 <span className="text-[#64748B]">{item.date}</span>
                               </div>
@@ -2162,22 +2188,21 @@ export default function App() {
                 <div className="flex items-center justify-between border-b border-[#F3F6F4] pb-4">
                   <div>
                     <h2 className="font-display text-xl font-extrabold text-[#1C352D]">
-                      Szerkeszthető Önéletrajz-adatlap & Készségek
+                      {tr({ en: "Editable CV profile & skills", hu: "Szerkeszthető Önéletrajz-adatlap & Készségek" })}
                     </h2>
                     <p className="text-xs text-[#64748B]">
-                      Ezekkel az adatokkal történik az 1-kattintásos jelentkezés és az AI
-                      előszűrés.
+                      {tr({ en: "These details are used for 1-click applications and AI screening.", hu: "Ezekkel az adatokkal történik az 1-kattintásos jelentkezés és az AI előszűrés." })}
                     </p>
                   </div>
                   <span className="rounded-xl bg-[#D1E2DC] px-3 py-1.5 text-xs font-bold text-[#1C352D]">
-                    Automatikus mentés aktív
+                    {tr({ en: "Auto-save active", hu: "Automatikus mentés aktív" })}
                   </span>
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label className="block text-xs font-bold text-[#1C352D] mb-1">
-                      Teljes név
+                      {tr({ en: "Full name", hu: "Teljes név" })}
                     </label>
                     <input
                       type="text"
@@ -2190,7 +2215,7 @@ export default function App() {
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-[#1C352D] mb-1">
-                      Szakmai megnevezés / Pozíció
+                      {tr({ en: "Professional title / Position", hu: "Szakmai megnevezés / Pozíció" })}
                     </label>
                     <input
                       type="text"
@@ -2203,7 +2228,7 @@ export default function App() {
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-[#1C352D] mb-1">
-                      Tapasztalat (év)
+                      {tr({ en: "Experience (years)", hu: "Tapasztalat (év)" })}
                     </label>
                     <input
                       type="number"
@@ -2219,7 +2244,7 @@ export default function App() {
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-[#1C352D] mb-1">
-                      Transzparens bérigény (Bruttó)
+                      {tr({ en: "Transparent salary expectation (gross)", hu: "Transzparens bérigény (Bruttó)" })}
                     </label>
                     <input
                       type="text"
@@ -2237,7 +2262,7 @@ export default function App() {
 
                 <div>
                   <label className="block text-xs font-bold text-[#1C352D] mb-1">
-                    Szakmai bemutatkozás (AI kulcsszó-elemzéshez)
+                    {tr({ en: "Professional summary (for AI keyword analysis)", hu: "Szakmai bemutatkozás (AI kulcsszó-elemzéshez)" })}
                   </label>
                   <textarea
                     rows={3}
@@ -2252,7 +2277,7 @@ export default function App() {
                 {/* Skills tag editor */}
                 <div>
                   <label className="block text-xs font-bold text-[#1C352D] mb-2">
-                    Készség-címkék (Az AI Egyezési Pontszám alapja)
+                    {tr({ en: "Skill tags (basis of the AI match score)", hu: "Készség-címkék (Az AI Egyezési Pontszám alapja)" })}
                   </label>
                   <div className="flex flex-wrap gap-2 mb-3">
                     {candidateProfile.skills.map((skill) => (
@@ -2281,7 +2306,7 @@ export default function App() {
                       type="text"
                       value={newSkillInput}
                       onChange={(e) => setNewSkillInput(e.target.value)}
-                      placeholder="Új készség hozzáadása (pl. Node.js, Agile)..."
+                      placeholder={tr({ en: "Add a new skill (e.g. Node.js, Agile)...", hu: "Új készség hozzáadása (pl. Node.js, Agile)..." })}
                       className="flex-1 rounded-xl border border-[#DCE7E2] bg-[#F3F6F4] px-3.5 py-2 text-sm"
                     />
                     <button
@@ -2293,11 +2318,11 @@ export default function App() {
                           skills: [...candidateProfile.skills, newSkillInput.trim()],
                         });
                         setNewSkillInput("");
-                        showToast("Készség hozzáadva a profilodhoz!");
+                        showToast(tr({ en: "Skill added to your profile!", hu: "Készség hozzáadva a profilodhoz!" }));
                       }}
                       className="rounded-xl bg-[#1C352D] px-4 py-2 text-xs font-bold text-white hover:bg-[#4A7C6F] cursor-pointer"
                     >
-                      + Hozzáadás
+                      {tr({ en: "+ Add", hu: "+ Hozzáadás" })}
                     </button>
                   </div>
                 </div>
@@ -2307,7 +2332,7 @@ export default function App() {
               <div className="lg:col-span-4 space-y-6">
                 <div className="rounded-3xl bg-white p-6 shadow-xs border border-[#DCE7E2] space-y-4">
                   <h3 className="font-display text-base font-extrabold text-[#1C352D]">
-                    Feltöltött Önéletrajz (PDF)
+                    {tr({ en: "Uploaded CV (PDF)", hu: "Feltöltött Önéletrajz (PDF)" })}
                   </h3>
                   <div className="rounded-2xl bg-[#F3F6F4] p-4 border border-[#DCE7E2] space-y-3">
                     <div className="flex items-center gap-3">
@@ -2317,13 +2342,13 @@ export default function App() {
                           {candidateProfile.cvFileName}
                         </div>
                         <div className="text-[11px] text-[#15803D] font-semibold">
-                          ✓ AI által feldolgozva és hitelesítve
+                          {tr({ en: "✓ Processed and verified by AI", hu: "✓ AI által feldolgozva és hitelesítve" })}
                         </div>
                       </div>
                     </div>
                     <label className="flex items-center justify-center gap-2 rounded-xl bg-[#D1E2DC] hover:bg-[#4A7C6F] hover:text-white px-3.5 py-2 text-xs font-bold text-[#1C352D] transition cursor-pointer">
                       <Upload className="h-3.5 w-3.5" />
-                      <span>Új PDF önéletrajz feltöltése</span>
+                      <span>{tr({ en: "Upload a new PDF CV", hu: "Új PDF önéletrajz feltöltése" })}</span>
                       <input
                         type="file"
                         accept=".pdf,.doc,.docx"
@@ -2338,7 +2363,7 @@ export default function App() {
 
                   <div className="space-y-3 pt-2">
                     <div className="text-xs font-bold uppercase tracking-wider text-[#4A7C6F]">
-                      Korábbi szakmai tapasztalatok
+                      {tr({ en: "Previous professional experience", hu: "Korábbi szakmai tapasztalatok" })}
                     </div>
                     {candidateProfile.experienceHistory.map((exp, idx) => (
                       <div
@@ -2371,14 +2396,14 @@ export default function App() {
               <div>
                 <div className="flex items-center gap-2">
                   <span className="rounded-full bg-[#D1E2DC] px-3 py-0.5 text-xs font-bold text-[#1C352D]">
-                    Munkáltatói / HR ATS & AI Asszisztens
+                    {tr({ en: "Employer / HR ATS & AI Assistant", hu: "Munkáltatói / HR ATS & AI Asszisztens" })}
                   </span>
                   <span className="rounded-full bg-[#15803D] px-3 py-0.5 text-xs font-bold text-white">
-                    {employerAccount.company} ({employerAccount.name}) · 98% Megbízhatósági ráta
+                    {employerAccount.company} ({employerAccount.name}) · {tr({ en: "98% reliability rate", hu: "98% Megbízhatósági ráta" })}
                   </span>
                 </div>
                 <h1 className="font-display text-2xl sm:text-3xl font-extrabold mt-1.5">
-                  Vizuális Jelentkezőkezelő (ATS) & AI Előszűrés
+                  {tr({ en: "Visual Applicant Tracking (ATS) & AI Screening", hu: "Vizuális Jelentkezőkezelő (ATS) & AI Előszűrés" })}
                 </h1>
               </div>
 
@@ -2406,7 +2431,7 @@ export default function App() {
                   className="inline-flex items-center gap-2 rounded-xl bg-[#D1E2DC] hover:bg-white px-4 py-2.5 text-xs sm:text-sm font-bold text-[#1C352D] shadow transition cursor-pointer"
                 >
                   <Plus className="h-4 w-4" />
-                  <span>Új álláshirdetés feladása</span>
+                  <span>{tr({ en: "Post a new job", hu: "Új álláshirdetés feladása" })}</span>
                 </button>
               </div>
             </div>
@@ -2415,20 +2440,20 @@ export default function App() {
             <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-white/15">
               <div className="flex flex-wrap items-center gap-3">
                 <label className="text-xs font-bold uppercase tracking-wider text-[#D1E2DC]">
-                  Kiválasztott hirdetés:
+                  {tr({ en: "Selected posting:", hu: "Kiválasztott hirdetés:" })}
                 </label>
                 <select
                   value={selectedEmployerJobId}
                   onChange={(e) => setSelectedEmployerJobId(e.target.value)}
                   className="rounded-xl bg-white text-[#1C352D] px-3.5 py-2 text-xs sm:text-sm font-bold shadow"
                 >
-                  {myJobs.length === 0 && <option value="">Még nincs hirdetésed</option>}
+                  {myJobs.length === 0 && <option value="">{tr({ en: "You have no postings yet", hu: "Még nincs hirdetésed" })}</option>}
                   {myJobs.map((j) => {
                     const count = applications.filter((a) => a.jobId === j.id).length;
                     return (
                       <option key={j.id} value={j.id}>
-                        {j.title} ({j.company}) — {count} jelentkező{" "}
-                        {j.isClosed ? "[LEZÁRVA]" : ""}
+                        {j.title} ({j.company}) — {count} {tr({ en: "applicant(s)", hu: "jelentkező" })}{" "}
+                        {j.isClosed ? tr({ en: "[CLOSED]", hu: "[LEZÁRVA]" }) : ""}
                       </option>
                     );
                   })}
@@ -2443,8 +2468,8 @@ export default function App() {
                     setSortByAiScore((v) => !v);
                     showToast(
                       !sortByAiScore
-                        ? "Jelöltek sorba rendezve a legjobb AI illeszkedés (96% → 44%) szerint!"
-                        : "Alapértelmezett sorrend visszaállítva."
+                        ? tr({ en: "Candidates sorted by best AI match (96% → 44%)!", hu: "Jelöltek sorba rendezve a legjobb AI illeszkedés (96% → 44%) szerint!" })
+                        : tr({ en: "Default order restored.", hu: "Alapértelmezett sorrend visszaállítva." })
                     );
                   }}
                   className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer border ${
@@ -2454,7 +2479,7 @@ export default function App() {
                   }`}
                 >
                   <Sparkles className="h-3.5 w-3.5 text-[#D1E2DC]" />
-                  <span>Rendezés legjobb AI illeszkedés szerint</span>
+                  <span>{tr({ en: "Sort by best AI match", hu: "Rendezés legjobb AI illeszkedés szerint" })}</span>
                 </button>
 
                 {/* Bulk Action: Position Filled */}
@@ -2462,10 +2487,10 @@ export default function App() {
                   type="button"
                   onClick={handleBulkPositionFilled}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-[#15803D] hover:bg-[#15803D]/90 px-3.5 py-2 text-xs font-bold text-white shadow transition cursor-pointer"
-                  title="Minden függőben lévő jelentkező státuszát automatikusan Pozíció betöltve / Lezárult állapotra állítja és értesítést küld nekik"
+                  title={tr({ en: "Automatically sets every pending applicant to Position filled / Closed and notifies them", hu: "Minden függőben lévő jelentkező státuszát automatikusan Pozíció betöltve / Lezárult állapotra állítja és értesítést küld nekik" })}
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" />
-                  <span>Pozíció betöltve (Tömeges lezárás)</span>
+                  <span>{tr({ en: "Position filled (bulk close)", hu: "Pozíció betöltve (Tömeges lezárás)" })}</span>
                 </button>
 
                 {/* View Mode Tabs */}
@@ -2479,7 +2504,7 @@ export default function App() {
                         : "text-white/80"
                     }`}
                   >
-                    Kanban Tábla
+                    {tr({ en: "Kanban board", hu: "Kanban Tábla" })}
                   </button>
                   <button
                     type="button"
@@ -2490,7 +2515,7 @@ export default function App() {
                         : "text-white/80"
                     }`}
                   >
-                    AI Jelöltlista
+                    {tr({ en: "AI candidate list", hu: "AI Jelöltlista" })}
                   </button>
                   <button
                     type="button"
@@ -2501,7 +2526,7 @@ export default function App() {
                         : "text-white/80"
                     }`}
                   >
-                    Hirdetések kezelése
+                    {tr({ en: "Manage postings", hu: "Hirdetések kezelése" })}
                   </button>
                 </div>
               </div>
@@ -2513,18 +2538,17 @@ export default function App() {
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]">
                 <span>
-                  💡 <strong>Tipp:</strong> Húzd át a jelölt kártyáját (Drag & Drop) bármelyik
-                  oszlopba, vagy használd a kártyán lévő gyors státuszgombokat! Minden változás
-                  azonnal frissül a Munkavállalói pultban és e-mail értesítést küld.
+                  💡 <strong>{tr({ en: "Tip:", hu: "Tipp:" })}</strong>{" "}
+                  {tr({ en: "Drag a candidate card (drag & drop) into any column, or use the quick status buttons on the card! Every change is instantly reflected on the Candidate dashboard and triggers an email notification.", hu: "Húzd át a jelölt kártyáját (Drag & Drop) bármelyik oszlopba, vagy használd a kártyán lévő gyors státuszgombokat! Minden változás azonnal frissül a Munkavállalói pultban és e-mail értesítést küld." })}
                 </span>
                 <span className="font-bold text-[#1C352D]">
-                  Összesen {employerApplications.length} pályázó ennél a hirdetésnél
+                  {tr({ en: `${employerApplications.length} applicant(s) in total for this posting`, hu: `Összesen ${employerApplications.length} pályázó ennél a hirdetésnél` })}
                 </span>
               </div>
 
               <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 items-start">
                 {KANBAN_ORDER.map((statusKey) => {
-                  const meta = STATUS_CONFIG[statusKey];
+                  const meta = STATUS_CONFIG_L[statusKey];
                   const colApps = employerApplications.filter((a) => a.status === statusKey);
 
                   return (
@@ -2588,7 +2612,7 @@ export default function App() {
                                     ? "bg-[#B45309]/15 text-[#B45309]"
                                     : "bg-[#64748B]/15 text-[#64748B]"
                                 }`}
-                                title="AI Egyezési Pontszám"
+                                title={tr({ en: "AI match score", hu: "AI Egyezési Pontszám" })}
                               >
                                 <Sparkles className="h-3 w-3 text-[#4A7C6F]" />
                                 {app.aiMatchScore}%
@@ -2611,7 +2635,7 @@ export default function App() {
                             <div className="rounded-lg bg-[#F3F6F4] p-2 text-[11px] text-[#1C352D]/85 space-y-1">
                               <div className="font-bold text-[#4A7C6F] flex items-center gap-1">
                                 <Sparkles className="h-3 w-3" />
-                                <span>AI Összefoglaló:</span>
+                                <span>{tr({ en: "AI summary:", hu: "AI Összefoglaló:" })}</span>
                               </div>
                               <div className="line-clamp-2">{app.aiStrengths[0]}</div>
                             </div>
@@ -2644,7 +2668,7 @@ export default function App() {
                               >
                                 {KANBAN_ORDER.map((st) => (
                                   <option key={st} value={st}>
-                                    → {STATUS_CONFIG[st].shortLabel}
+                                    → {STATUS_CONFIG_L[st].shortLabel}
                                   </option>
                                 ))}
                               </select>
@@ -2655,16 +2679,16 @@ export default function App() {
                                   onClick={() => setSelectedCandidateModal(app)}
                                   className="flex-1 rounded-lg bg-[#D1E2DC]/60 hover:bg-[#D1E2DC] px-2 py-1 text-[10px] font-bold text-[#1C352D] transition cursor-pointer"
                                 >
-                                  🤖 AI Elemzés & CV
+                                  {tr({ en: "🤖 AI analysis & CV", hu: "🤖 AI Elemzés & CV" })}
                                 </button>
                                 {app.status !== "no_show" && (
                                   <button
                                     type="button"
                                     onClick={() => handleEmployerMarkCandidateNoShow(app)}
                                     className="rounded-lg bg-[#BE123C]/12 hover:bg-[#BE123C] text-[#BE123C] hover:text-white px-2 py-1 text-[10px] font-bold transition cursor-pointer"
-                                    title="HR jelzés: A jelölt előzetes jelzés nélkül nem jelent meg az interjún"
+                                    title={tr({ en: "HR flag: The candidate did not show up for the interview without prior notice", hu: "HR jelzés: A jelölt előzetes jelzés nélkül nem jelent meg az interjún" })}
                                   >
-                                    Nem jelent meg
+                                    {tr({ en: "No-show", hu: "Nem jelent meg" })}
                                   </button>
                                 )}
                               </div>
@@ -2695,21 +2719,21 @@ export default function App() {
                           #{index + 1}
                         </span>
                         <span className="rounded-xl bg-[#D1E2DC] px-3 py-1 text-xs font-extrabold text-[#1C352D]">
-                          🤖 AI Egyezés: {app.aiMatchScore}%
+                          {tr({ en: "🤖 AI match:", hu: "🤖 AI Egyezés:" })} {app.aiMatchScore}%
                         </span>
                         <span
                           className={`rounded-xl px-2.5 py-1 text-xs font-bold ${
-                            STATUS_CONFIG[app.status].bgClass
-                          } ${STATUS_CONFIG[app.status].textClass}`}
+                            STATUS_CONFIG_L[app.status].bgClass
+                          } ${STATUS_CONFIG_L[app.status].textClass}`}
                         >
-                          {STATUS_CONFIG[app.status].shortLabel}
+                          {STATUS_CONFIG_L[app.status].shortLabel}
                         </span>
                       </div>
                       <h3 className="font-display text-lg font-extrabold text-[#1C352D]">
                         {app.candidateName}
                       </h3>
                       <p className="text-xs text-[#64748B]">
-                        {app.candidateRole} · {app.candidateExperienceYears} év tapasztalat ·{" "}
+                        {app.candidateRole} · {app.candidateExperienceYears} {tr({ en: "years of experience", hu: "év tapasztalat" })} ·{" "}
                         {app.candidateLocation}
                       </p>
                       <div className="flex flex-wrap gap-1.5 pt-1">
@@ -2726,14 +2750,14 @@ export default function App() {
 
                     <div className="lg:col-span-5 rounded-2xl bg-[#F3F6F4] p-4 border border-[#DCE7E2] space-y-2 text-xs">
                       <div className="font-bold text-[#4A7C6F] uppercase tracking-wider">
-                        AI Jelölt Összefoglaló ({app.aiExperienceFit})
+                        {tr({ en: "AI candidate summary", hu: "AI Jelölt Összefoglaló" })} ({app.aiExperienceFit})
                       </div>
                       <div>
-                        <strong className="text-[#15803D]">✓ Erősségek:</strong>{" "}
+                        <strong className="text-[#15803D]">{tr({ en: "✓ Strengths:", hu: "✓ Erősségek:" })}</strong>{" "}
                         {app.aiStrengths.join(" · ")}
                       </div>
                       <div>
-                        <strong className="text-[#B45309]">△ Hiányzó / Fejlesztendő:</strong>{" "}
+                        <strong className="text-[#B45309]">{tr({ en: "△ Missing / To develop:", hu: "△ Hiányzó / Fejlesztendő:" })}</strong>{" "}
                         {app.aiMissingSkills.join(" · ")}
                       </div>
                     </div>
@@ -2744,21 +2768,21 @@ export default function App() {
                         onClick={() => handleEmployerStatusChange(app, "confirmed")}
                         className="rounded-xl bg-[#15803D] px-4 py-2 text-xs font-bold text-white hover:bg-[#15803D]/90 cursor-pointer"
                       >
-                        ✓ Meghívás interjúra (Időpontegyeztetés)
+                        {tr({ en: "✓ Invite to interview (scheduling)", hu: "✓ Meghívás interjúra (Időpontegyeztetés)" })}
                       </button>
                       <button
                         type="button"
                         onClick={() => handleEmployerStatusChange(app, "rejected")}
                         className="rounded-xl bg-[#BE123C]/12 px-4 py-2 text-xs font-bold text-[#BE123C] hover:bg-[#BE123C] hover:text-white cursor-pointer"
                       >
-                        ✕ Elutasítás (Kötelező indoklással)
+                        {tr({ en: "✕ Reject (justification required)", hu: "✕ Elutasítás (Kötelező indoklással)" })}
                       </button>
                       <button
                         type="button"
                         onClick={() => handleEmployerMarkCandidateNoShow(app)}
                         className="rounded-xl border border-[#BE123C]/40 px-4 py-2 text-xs font-bold text-[#BE123C] hover:bg-[#BE123C]/10 cursor-pointer"
                       >
-                        ⚠️ HR jelzés: Nem jelent meg az interjún
+                        {tr({ en: "⚠️ HR flag: Did not show up for the interview", hu: "⚠️ HR jelzés: Nem jelent meg az interjún" })}
                       </button>
                     </div>
                   </div>
@@ -2771,7 +2795,7 @@ export default function App() {
             <div className="grid gap-4 md:grid-cols-2">
               {myJobs.length === 0 && (
                 <div className="md:col-span-2 rounded-2xl bg-white p-8 text-center text-sm text-[#64748B] border border-[#DCE7E2]">
-                  Még nincs feladott álláshirdetésed. Kattints az „Új álláshirdetés feladása” gombra!
+                  {tr({ en: "You haven't posted any jobs yet. Click \"Post a new job\"!", hu: "Még nincs feladott álláshirdetésed. Kattints az „Új álláshirdetés feladása” gombra!" })}
                 </div>
               )}
               {myJobs.map((job) => (
@@ -2782,14 +2806,14 @@ export default function App() {
                   <div>
                     <div className="flex items-center justify-between">
                       <span className="rounded-full bg-[#D1E2DC] px-3 py-0.5 text-xs font-bold text-[#1C352D]">
-                        Csomag: {job.packageTier ?? "Pro AI ATS"}
+                        {tr({ en: "Package:", hu: "Csomag:" })} {job.packageTier ?? "Pro AI ATS"}
                       </span>
                       <span
                         className={`text-xs font-bold ${
                           job.isClosed ? "text-[#64748B]" : "text-[#15803D]"
                         }`}
                       >
-                        {job.isClosed ? "● Lezárt hirdetés" : "● Aktív hirdetés"}
+                        {job.isClosed ? tr({ en: "● Closed posting", hu: "● Lezárt hirdetés" }) : tr({ en: "● Active posting", hu: "● Aktív hirdetés" })}
                       </span>
                     </div>
                     <h3 className="font-display text-lg font-extrabold text-[#1C352D] mt-2">
@@ -2822,7 +2846,7 @@ export default function App() {
                       }}
                       className="rounded-xl bg-[#F3F6F4] hover:bg-[#D1E2DC] px-3.5 py-2 text-xs font-bold text-[#1C352D] cursor-pointer"
                     >
-                      ✏️ Szerkesztés
+                      {tr({ en: "✏️ Edit", hu: "✏️ Szerkesztés" })}
                     </button>
                     <button
                       type="button"
@@ -2832,21 +2856,21 @@ export default function App() {
                       }}
                       className="rounded-xl bg-[#1C352D] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#4A7C6F] cursor-pointer"
                     >
-                      Jelentkezők kezelése (Kanban) →
+                      {tr({ en: "Manage applicants (Kanban) →", hu: "Jelentkezők kezelése (Kanban) →" })}
                     </button>
                     <button
                       type="button"
                       onClick={() => void handleToggleJobClosed(job)}
                       className="rounded-xl bg-[#F3F6F4] hover:bg-[#D1E2DC] px-3.5 py-2 text-xs font-bold text-[#1C352D] cursor-pointer"
                     >
-                      {job.isClosed ? "🔓 Újranyitás" : "🔒 Lezárás"}
+                      {job.isClosed ? tr({ en: "🔓 Reopen", hu: "🔓 Újranyitás" }) : tr({ en: "🔒 Close", hu: "🔒 Lezárás" })}
                     </button>
                     <button
                       type="button"
                       onClick={() => void handleDeleteJob(job)}
                       className="rounded-xl bg-[#FFE4E6] hover:bg-[#BE123C] hover:text-white px-3.5 py-2 text-xs font-bold text-[#BE123C] cursor-pointer"
                     >
-                      🗑️ Törlés
+                      {tr({ en: "🗑️ Delete", hu: "🗑️ Törlés" })}
                     </button>
                   </div>
                 </div>
@@ -2863,15 +2887,14 @@ export default function App() {
         <main className="flex-1 mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-10 space-y-12">
           <div className="text-center max-w-3xl mx-auto space-y-3">
             <span className="rounded-full bg-[#D1E2DC] px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-[#1C352D]">
-              Átlátható Munkáltatói Csomagok · Rejtett költségek nélkül
+              {tr({ en: "Transparent employer packages · No hidden costs", hu: "Átlátható Munkáltatói Csomagok · Rejtett költségek nélkül" })}
             </span>
             <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-[#1C352D]">
-              Hirdess ott, ahol a jelöltek{" "}
-              <span className="text-[#4A7C6F]">megbíznak a visszajelzésedben</span>.
+              {tr({ en: "Post where candidates", hu: "Hirdess ott, ahol a jelöltek" })}{" "}
+              <span className="text-[#4A7C6F]">{tr({ en: "trust your feedback", hu: "megbíznak a visszajelzésedben" })}</span>.
             </h1>
             <p className="text-sm sm:text-base text-[#64748B]">
-              A hagyományos állásportálok 150–350 ezer forintos hirdetési díja helyett a ClearJobon
-              a hirdetés mellé ajándékba kapod a teljes vizuális Kanban ATS-t és az AI előszűrőt.
+              {tr({ en: "Instead of the HUF 150–350k posting fee of traditional job boards, on ClearJob you get the full visual Kanban ATS and the AI screener included with your posting.", hu: "A hagyományos állásportálok 150–350 ezer forintos hirdetési díja helyett a ClearJobon a hirdetés mellé ajándékba kapod a teljes vizuális Kanban ATS-t és az AI előszűrőt." })}
             </p>
           </div>
 
@@ -2880,50 +2903,50 @@ export default function App() {
             {[
               {
                 tier: "Start Transzparens (29 900 Ft)",
-                name: "Start Transzparens",
+                name: tr({ en: "Start Transparent", hu: "Start Transzparens" }),
                 price: "29 900 Ft",
-                unit: "/ álláshirdetés (30 nap)",
-                badge: "KKV-knak ideális",
+                unit: tr({ en: "/ job posting (30 days)", hu: "/ álláshirdetés (30 nap)" }),
+                badge: tr({ en: "Ideal for SMEs", hu: "KKV-knak ideális" }),
                 featured: false,
                 features: [
-                  "30 napos kiemelt megjelenés a publikus állásbörzén",
-                  "Vizuális Kanban jelentkezőkezelő (ATS) tábla",
-                  "Valós idejű státuszkövetés és automatikus e-mail értesítők",
-                  "Kötelező HR visszajelzési sablonok és „Pozíció betöltve” tömeges zárás",
+                  tr({ en: "30 days of featured placement on the public job board", hu: "30 napos kiemelt megjelenés a publikus állásbörzén" }),
+                  tr({ en: "Visual Kanban applicant tracking (ATS) board", hu: "Vizuális Kanban jelentkezőkezelő (ATS) tábla" }),
+                  tr({ en: "Real-time status tracking and automatic email notifications", hu: "Valós idejű státuszkövetés és automatikus e-mail értesítők" }),
+                  tr({ en: "Mandatory HR feedback templates and \"Position filled\" bulk close", hu: "Kötelező HR visszajelzési sablonok és „Pozíció betöltve” tömeges zárás" }),
                 ],
               },
               {
                 tier: "Pro AI ATS (59 900 Ft)",
                 name: "Pro AI ATS",
                 price: "59 900 Ft",
-                unit: "/ álláshirdetés (45 nap)",
-                badge: "Legnépszerűbb választás",
+                unit: tr({ en: "/ job posting (45 days)", hu: "/ álláshirdetés (45 nap)" }),
+                badge: tr({ en: "Most popular choice", hu: "Legnépszerűbb választás" }),
                 featured: true,
                 features: [
-                  "Minden a Start csomagból + 45 napos megjelenés",
-                  "🤖 AI Egyezési Pontszám (0–100%) minden beérkező önéletrajzra",
-                  "🤖 AI Jelölt Összefoglaló (erősségek, hiányzó készségek, rangsorolás)",
-                  "📅 Beépített interjú-időpontfoglaló naptár és „Nem jelent meg” védelem",
-                  "🏅 „Hitelesített Transzparens Munkáltató” jelvény a cégprofilodon",
+                  tr({ en: "Everything in Start + 45 days of visibility", hu: "Minden a Start csomagból + 45 napos megjelenés" }),
+                  tr({ en: "🤖 AI match score (0–100%) for every incoming CV", hu: "🤖 AI Egyezési Pontszám (0–100%) minden beérkező önéletrajzra" }),
+                  tr({ en: "🤖 AI candidate summary (strengths, missing skills, ranking)", hu: "🤖 AI Jelölt Összefoglaló (erősségek, hiányzó készségek, rangsorolás)" }),
+                  tr({ en: "📅 Built-in interview booking calendar and \"No-show\" protection", hu: "📅 Beépített interjú-időpontfoglaló naptár és „Nem jelent meg” védelem" }),
+                  tr({ en: "🏅 \"Verified Transparent Employer\" badge on your company profile", hu: "🏅 „Hitelesített Transzparens Munkáltató” jelvény a cégprofilodon" }),
                 ],
               },
               {
                 tier: "Enterprise (119 000 Ft)",
-                name: "Enterprise Korlátlan",
+                name: tr({ en: "Enterprise Unlimited", hu: "Enterprise Korlátlan" }),
                 price: "119 000 Ft",
-                unit: "/ hó (akár 5 aktív hirdetés)",
-                badge: "Növekvő csapatoknak",
+                unit: tr({ en: "/ month (up to 5 active postings)", hu: "/ hó (akár 5 aktív hirdetés)" }),
+                badge: tr({ en: "For growing teams", hu: "Növekvő csapatoknak" }),
                 featured: false,
                 features: [
-                  "Akár 5 párhuzamosan futó aktív álláshirdetés",
-                  "Korlátlan AI CV-előszűrés és okos jelöltrangsorolás",
-                  "Több HR-es / szakmai vezető egyidejű hozzáférése",
-                  "Beágyazható „Hitelesített Transzparens Munkáltató” widget a saját karrieroldaladra",
+                  tr({ en: "Up to 5 active job postings running in parallel", hu: "Akár 5 párhuzamosan futó aktív álláshirdetés" }),
+                  tr({ en: "Unlimited AI CV screening and smart candidate ranking", hu: "Korlátlan AI CV-előszűrés és okos jelöltrangsorolás" }),
+                  tr({ en: "Simultaneous access for multiple HR staff / hiring managers", hu: "Több HR-es / szakmai vezető egyidejű hozzáférése" }),
+                  tr({ en: "Embeddable \"Verified Transparent Employer\" widget for your own careers page", hu: "Beágyazható „Hitelesített Transzparens Munkáltató” widget a saját karrieroldaladra" }),
                 ],
               },
             ].map((pkg) => (
               <div
-                key={pkg.name}
+                key={pkg.tier}
                 className={`rounded-3xl p-7 flex flex-col justify-between border transition ${
                   pkg.featured
                     ? "bg-[#1C352D] text-white border-[#1C352D] shadow-2xl scale-[1.02]"
@@ -2975,7 +2998,7 @@ export default function App() {
                       setAuthSelectedRole("employer");
                       setAuthMode(userRole === "guest" ? "register" : "login");
                       setAuthModalOpen(true);
-                      showToast("Hirdetés feladásához munkáltatói fiók szükséges.");
+                      showToast(tr({ en: "An employer account is required to post a job.", hu: "Hirdetés feladásához munkáltatói fiók szükséges." }));
                       return;
                     }
                     setEditingJob(null);
@@ -2988,7 +3011,7 @@ export default function App() {
                       : "bg-[#1C352D] text-white hover:bg-[#4A7C6F]"
                   }`}
                 >
-                  Csomag kiválasztása & Hirdetés feladása →
+                  {tr({ en: "Choose package & post a job →", hu: "Csomag kiválasztása & Hirdetés feladása →" })}
                 </button>
               </div>
             ))}
@@ -2998,16 +3021,25 @@ export default function App() {
           <div className="rounded-3xl bg-white p-8 shadow-xs border border-[#DCE7E2] grid gap-8 lg:grid-cols-12 items-center">
             <div className="lg:col-span-7 space-y-3">
               <span className="rounded-full bg-[#15803D]/12 px-3 py-1 text-xs font-bold text-[#15803D]">
-                🏅 Ingyenes Employer Branding Eszköz
+                {tr({ en: "🏅 Free employer branding tool", hu: "🏅 Ingyenes Employer Branding Eszköz" })}
               </span>
               <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[#1C352D]">
-                „Hitelesített Transzparens Munkáltató” Tanúsítvány
+                {tr({ en: "\"Verified Transparent Employer\" Certificate", hu: "„Hitelesített Transzparens Munkáltató” Tanúsítvány" })}
               </h2>
               <p className="text-sm text-[#1C352D]/80 leading-relaxed">
+                {lang === "en" ? (
+                  <>
+                    Any company that maintains a reliability rate above 90% on ClearJob (responds to applicants on time and attends every scheduled interview) receives the official, live-updating{" "}
+                    <strong>ClearJob Transparency Certificate</strong>, which it can embed on its own website and LinkedIn page.
+                  </>
+                ) : (
+                  <>
                 Amelyik vállalat a ClearJobon 90% feletti Megbízhatósági rátát tart fenn (időben
                 visszajelez a pályázóknak és megjelenik minden egyeztetett interjún), megkapja a
                 hivatalos, élőben frissülő <strong>ClearJob Transzparencia Tanúsítványt</strong>,
                 amelyet a saját weboldalába és LinkedIn oldalába is beágyazhat.
+                  </>
+                )}
               </p>
             </div>
 
@@ -3018,7 +3050,7 @@ export default function App() {
                     <ShieldCheck className="h-7 w-7 text-[#D1E2DC]" />
                     <div>
                       <div className="text-[10px] font-bold uppercase tracking-widest text-[#D1E2DC]">
-                        ClearJob.hu Hitelesített Partner
+                        {tr({ en: "ClearJob.hu Verified Partner", hu: "ClearJob.hu Hitelesített Partner" })}
                       </div>
                       <div className="font-display text-base font-extrabold">
                         {employerAccount.company}
@@ -3031,14 +3063,14 @@ export default function App() {
                 </div>
                 <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/15 text-xs">
                   <div>
-                    <span className="text-[#D1E2DC]/75 block text-[10px]">Átlagos válaszidő</span>
-                    <strong>1,2 munkanap</strong>
+                    <span className="text-[#D1E2DC]/75 block text-[10px]">{tr({ en: "Average response time", hu: "Átlagos válaszidő" })}</span>
+                    <strong>{tr({ en: "1.2 business days", hu: "1,2 munkanap" })}</strong>
                   </div>
                   <div>
                     <span className="text-[#D1E2DC]/75 block text-[10px]">
-                      Visszajelzési garancia
+                      {tr({ en: "Feedback guarantee", hu: "Visszajelzési garancia" })}
                     </span>
-                    <strong>100% (0 elmaradt interjú)</strong>
+                    <strong>{tr({ en: "100% (0 missed interviews)", hu: "100% (0 elmaradt interjú)" })}</strong>
                   </div>
                 </div>
               </div>
@@ -3060,9 +3092,9 @@ export default function App() {
                 <div className="flex items-center gap-2 text-xs text-[#D1E2DC]">
                   <span>{selectedJobDetail.company}</span>
                   <span>·</span>
-                  <span>Átlagos válaszidő: {selectedJobDetail.avgResponseTime}</span>
+                  <span>{tr({ en: "Average response time:", hu: "Átlagos válaszidő:" })} {selectedJobDetail.avgResponseTime}</span>
                   <span>·</span>
-                  <span>Megbízhatóság: {selectedJobDetail.reliabilityRate}%</span>
+                  <span>{tr({ en: "Reliability:", hu: "Megbízhatóság:" })} {selectedJobDetail.reliabilityRate}%</span>
                 </div>
                 <h2 className="font-display text-xl sm:text-2xl font-extrabold mt-1">
                   {selectedJobDetail.title}
@@ -3083,10 +3115,10 @@ export default function App() {
                   💰 {selectedJobDetail.salaryRange}
                 </span>
                 <span className="rounded-xl bg-[#F3F6F4] px-3 py-1.5 text-xs font-semibold text-[#1C352D]">
-                  📍 {selectedJobDetail.location} ({selectedJobDetail.workMode})
+                  📍 {selectedJobDetail.location} ({workModeLabel(selectedJobDetail.workMode)})
                 </span>
                 <span className="rounded-xl bg-[#F3F6F4] px-3 py-1.5 text-xs font-semibold text-[#1C352D]">
-                  🎓 {selectedJobDetail.experienceLevel} szint
+                  🎓 {selectedJobDetail.experienceLevel} {tr({ en: "level", hu: "szint" })}
                 </span>
               </div>
 
@@ -3099,17 +3131,17 @@ export default function App() {
                       <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#1C352D]">
                         <Sparkles className="h-4 w-4 text-[#4A7C6F]" />
                         <span>
-                          AI Önéletrajz-Előteszt ({candidateProfile.name} profilja alapján)
+                          {tr({ en: `AI CV Pre-Test (based on ${candidateProfile.name}'s profile)`, hu: `AI Önéletrajz-Előteszt (${candidateProfile.name} profilja alapján)` })}
                         </span>
                       </div>
                       <span className="rounded-full bg-[#1C352D] px-3 py-1 text-xs font-extrabold text-[#D1E2DC]">
-                        Előzetes AI Egyezés: {pre.score}%
+                        {tr({ en: "Preliminary AI match:", hu: "Előzetes AI Egyezés:" })} {pre.score}%
                       </span>
                     </div>
                     <p className="text-xs text-[#1C352D]/85">{pre.tip}</p>
                     <div className="flex flex-wrap items-center gap-1.5 pt-1">
                       <span className="text-[11px] font-bold text-[#4A7C6F]">
-                        Egyező készségeid:
+                        {tr({ en: "Your matching skills:", hu: "Egyező készségeid:" })}
                       </span>
                       {pre.matchedSkills.map((sk) => (
                         <span
@@ -3130,7 +3162,7 @@ export default function App() {
 
               <div>
                 <h4 className="font-display text-sm font-extrabold text-[#1C352D] mb-2">
-                  Elvárások és kulcskészségek:
+                  {tr({ en: "Requirements and key skills:", hu: "Elvárások és kulcskészségek:" })}
                 </h4>
                 <ul className="space-y-1.5 text-xs sm:text-sm text-[#1C352D]/80 list-disc pl-5">
                   {selectedJobDetail.requirements.map((r, i) => (
@@ -3141,7 +3173,7 @@ export default function App() {
 
               <div>
                 <h4 className="font-display text-sm font-extrabold text-[#1C352D] mb-2">
-                  Amit kínálunk:
+                  {tr({ en: "What we offer:", hu: "Amit kínálunk:" })}
                 </h4>
                 <ul className="space-y-1.5 text-xs sm:text-sm text-[#1C352D]/80 list-disc pl-5">
                   {selectedJobDetail.benefits.map((b, i) => (
@@ -3156,20 +3188,19 @@ export default function App() {
                   {userRole === "candidate" ? (
                     <>
                       <div className="font-bold text-[#1C352D]">
-                        1-Kattintásos Jelentkezés mint {candidateProfile.name}
+                        {tr({ en: `1-click application as ${candidateProfile.name}`, hu: `1-Kattintásos Jelentkezés mint ${candidateProfile.name}` })}
                       </div>
                       <div className="text-[#4A7C6F]">
-                        Csatolt CV: {candidateProfile.cvFileName} · Garantált visszajelzés{" "}
-                        {selectedJobDetail.feedbackGuaranteeDays} munkanapon belül
+                        {tr({ en: `Attached CV: ${candidateProfile.cvFileName} · Guaranteed feedback within ${selectedJobDetail.feedbackGuaranteeDays} business days`, hu: `Csatolt CV: ${candidateProfile.cvFileName} · Garantált visszajelzés ${selectedJobDetail.feedbackGuaranteeDays} munkanapon belül` })}
                       </div>
                     </>
                   ) : (
                     <>
                       <div className="font-bold text-[#1C352D]">
-                        A jelentkezéshez bejelentkezés vagy gyors regisztráció szükséges
+                        {tr({ en: "Sign in or quick registration is required to apply", hu: "A jelentkezéshez bejelentkezés vagy gyors regisztráció szükséges" })}
                       </div>
                       <div className="text-[#64748B]">
-                        Kattints a Jelentkezés gombra a belépéshez vagy új CV feltöltéséhez!
+                        {tr({ en: "Click Apply to sign in or upload a new CV!", hu: "Kattints a Jelentkezés gombra a belépéshez vagy új CV feltöltéséhez!" })}
                       </div>
                     </>
                   )}
@@ -3182,10 +3213,10 @@ export default function App() {
                   className="rounded-xl bg-[#1C352D] hover:bg-[#4A7C6F] disabled:opacity-50 px-6 py-3 text-xs sm:text-sm font-bold text-white shadow-md transition cursor-pointer"
                 >
                   {selectedJobDetail.isClosed
-                    ? "Pozíció lezárult"
+                    ? tr({ en: "Position closed", hu: "Pozíció lezárult" })
                     : userRole === "candidate"
-                    ? "🚀 Jelentkezés beküldése (1 kattintással)"
-                    : "🔒 Jelentkezés (Belépés / Regisztráció)"}
+                    ? tr({ en: "🚀 Submit application (1 click)", hu: "🚀 Jelentkezés beküldése (1 kattintással)" })
+                    : tr({ en: "🔒 Apply (Sign in / Register)", hu: "🔒 Jelentkezés (Belépés / Regisztráció)" })}
                 </button>
               </div>
             </div>
@@ -3201,12 +3232,12 @@ export default function App() {
             <div className="bg-[#1C352D] px-6 py-5 text-white flex items-center justify-between">
               <div>
                 <span className="text-[10px] font-bold uppercase tracking-widest text-[#D1E2DC]">
-                  ClearJob Hitelesítés & Szerepkörök
+                  {tr({ en: "ClearJob Authentication & Roles", hu: "ClearJob Hitelesítés & Szerepkörök" })}
                 </span>
                 <h3 className="font-display text-xl font-extrabold">
                   {authMode === "login"
-                    ? "Bejelentkezés a fiókodba"
-                    : "Új Transzparens Fiók Regisztrációja"}
+                    ? tr({ en: "Sign in to your account", hu: "Bejelentkezés a fiókodba" })
+                    : tr({ en: "Register a new transparent account", hu: "Új Transzparens Fiók Regisztrációja" })}
                 </h3>
               </div>
               <button
@@ -3230,7 +3261,7 @@ export default function App() {
                       : "text-[#64748B] hover:text-[#1C352D]"
                   }`}
                 >
-                  🔑 Bejelentkezés
+                  {tr({ en: "🔑 Sign in", hu: "🔑 Bejelentkezés" })}
                 </button>
                 <button
                   type="button"
@@ -3241,14 +3272,14 @@ export default function App() {
                       : "text-[#64748B] hover:text-[#1C352D]"
                   }`}
                 >
-                  ✨ Új Regisztráció
+                  {tr({ en: "✨ New registration", hu: "✨ Új Regisztráció" })}
                 </button>
               </div>
 
               {/* Role Selector: Munkavállaló vs Munkáltató / HR */}
               <div>
                 <label className="block text-xs font-bold text-[#1C352D] mb-2">
-                  Válaszd ki a szerepkörödet:
+                  {tr({ en: "Choose your role:", hu: "Válaszd ki a szerepkörödet:" })}
                 </label>
                 <div className="grid grid-cols-2 gap-3">
                   <button
@@ -3261,10 +3292,10 @@ export default function App() {
                     }`}
                   >
                     <div className="font-display text-xs sm:text-sm font-extrabold">
-                      👩‍💻 Munkavállaló
+                      {tr({ en: "👩‍💻 Candidate", hu: "👩‍💻 Munkavállaló" })}
                     </div>
                     <div className="text-[11px] mt-0.5 opacity-85">
-                      Álláskeresés, CV feltöltés & valós idejű követés
+                      {tr({ en: "Job search, CV upload & real-time tracking", hu: "Álláskeresés, CV feltöltés & valós idejű követés" })}
                     </div>
                   </button>
                   <button
@@ -3277,10 +3308,10 @@ export default function App() {
                     }`}
                   >
                     <div className="font-display text-xs sm:text-sm font-extrabold">
-                      🏢 Munkáltató / HR
+                      {tr({ en: "🏢 Employer / HR", hu: "🏢 Munkáltató / HR" })}
                     </div>
                     <div className="text-[11px] mt-0.5 opacity-85">
-                      Hirdetésfeladás, Kanban ATS & AI előszűrés
+                      {tr({ en: "Job posting, Kanban ATS & AI screening", hu: "Hirdetésfeladás, Kanban ATS & AI előszűrés" })}
                     </div>
                   </button>
                 </div>
@@ -3302,7 +3333,7 @@ export default function App() {
                 <form onSubmit={handleLoginSubmit} className="space-y-4">
                   <div>
                     <label className="block text-xs font-bold text-[#1C352D] mb-1">
-                      E-mail cím
+                      {tr({ en: "Email address", hu: "E-mail cím" })}
                     </label>
                     <input
                       type="email"
@@ -3318,7 +3349,7 @@ export default function App() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-[#1C352D] mb-1">Jelszó</label>
+                    <label className="block text-xs font-bold text-[#1C352D] mb-1">{tr({ en: "Password", hu: "Jelszó" })}</label>
                     <input
                       type="password"
                       required
@@ -3333,7 +3364,7 @@ export default function App() {
                     type="submit"
                     className="w-full rounded-xl bg-[#1C352D] hover:bg-[#4A7C6F] py-3 text-xs sm:text-sm font-extrabold text-white shadow transition cursor-pointer"
                   >
-                    Belépés {authSelectedRole === "candidate" ? "Munkavállalóként" : "HR-ként"} →
+                    {authSelectedRole === "candidate" ? tr({ en: "Sign in as candidate →", hu: "Belépés Munkavállalóként →" }) : tr({ en: "Sign in as HR →", hu: "Belépés HR-ként →" })}
                   </button>
 
                 </form>
@@ -3345,7 +3376,7 @@ export default function App() {
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
                       <label className="block text-xs font-bold text-[#1C352D] mb-1">
-                        Teljes név *
+                        {tr({ en: "Full name *", hu: "Teljes név *" })}
                       </label>
                       <input
                         type="text"
@@ -3353,14 +3384,14 @@ export default function App() {
                         value={regName}
                         onChange={(e) => setRegName(e.target.value)}
                         placeholder={
-                          authSelectedRole === "candidate" ? "Pl. Nagy Eszter" : "Pl. Kiss Péter"
+                          authSelectedRole === "candidate" ? tr({ en: "e.g. Jane Smith", hu: "Pl. Nagy Eszter" }) : tr({ en: "e.g. John Miller", hu: "Pl. Kiss Péter" })
                         }
                         className="w-full rounded-xl border border-[#DCE7E2] bg-[#F3F6F4] px-3.5 py-2 text-xs"
                       />
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-[#1C352D] mb-1">
-                        E-mail cím *
+                        {tr({ en: "Email address *", hu: "E-mail cím *" })}
                       </label>
                       <input
                         type="email"
@@ -3379,7 +3410,7 @@ export default function App() {
 
                   <div>
                     <label className="block text-xs font-bold text-[#1C352D] mb-1">
-                      Jelszó (min. 6 karakter) *
+                      {tr({ en: "Password (min. 6 characters) *", hu: "Jelszó (min. 6 karakter) *" })}
                     </label>
                     <input
                       type="password"
@@ -3397,7 +3428,7 @@ export default function App() {
                       <div className="grid gap-3 sm:grid-cols-2">
                         <div>
                           <label className="block text-xs font-bold text-[#1C352D] mb-1">
-                            Szakmai pozíció / Munkakör *
+                            {tr({ en: "Professional position / Job title *", hu: "Szakmai pozíció / Munkakör *" })}
                           </label>
                           <input
                             type="text"
@@ -3409,7 +3440,7 @@ export default function App() {
                         </div>
                         <div>
                           <label className="block text-xs font-bold text-[#1C352D] mb-1">
-                            Tapasztalat (év) & Bérigény
+                            {tr({ en: "Experience (years) & salary expectation", hu: "Tapasztalat (év) & Bérigény" })}
                           </label>
                           <div className="flex gap-2">
                             <input
@@ -3432,7 +3463,7 @@ export default function App() {
 
                       <div>
                         <label className="block text-xs font-bold text-[#1C352D] mb-1">
-                          Fő készségeid (vesszővel elválasztva – az AI Előteszthez)
+                          {tr({ en: "Your main skills (comma-separated – for the AI Pre-Test)", hu: "Fő készségeid (vesszővel elválasztva – az AI Előteszthez)" })}
                         </label>
                         <input
                           type="text"
@@ -3448,15 +3479,15 @@ export default function App() {
                           <FileText className="h-6 w-6 text-[#4A7C6F] shrink-0" />
                           <div>
                             <div className="font-bold text-[#1C352D]">
-                              Önéletrajz (PDF): {regCvFileName}
+                              {tr({ en: "CV (PDF):", hu: "Önéletrajz (PDF):" })} {regCvFileName || tr({ en: "None selected", hu: "Nincs kiválasztva" })}
                             </div>
                             <div className="text-[10px] text-[#64748B]">
-                              Az AI automatikusan kiolvassa a készségeket
+                              {tr({ en: "AI automatically extracts your skills", hu: "Az AI automatikusan kiolvassa a készségeket" })}
                             </div>
                           </div>
                         </div>
                         <label className="rounded-xl bg-[#D1E2DC] hover:bg-[#4A7C6F] hover:text-white px-3 py-1.5 text-xs font-bold text-[#1C352D] transition cursor-pointer shrink-0">
-                          PDF kiválasztása
+                          {tr({ en: "Choose PDF", hu: "PDF kiválasztása" })}
                           <input
                             type="file"
                             accept=".pdf,.doc,.docx"
@@ -3476,20 +3507,20 @@ export default function App() {
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div>
                         <label className="block text-xs font-bold text-[#1C352D] mb-1">
-                          Vállalat neve *
+                          {tr({ en: "Company name *", hu: "Vállalat neve *" })}
                         </label>
                         <input
                           type="text"
                           required
                           value={regCompanyName}
                           onChange={(e) => setRegCompanyName(e.target.value)}
-                          placeholder="Pl. FutureSoft Hungary Kft."
+                          placeholder={tr({ en: "e.g. FutureSoft Ltd.", hu: "Pl. FutureSoft Hungary Kft." })}
                           className="w-full rounded-xl border border-[#DCE7E2] bg-[#F3F6F4] px-3.5 py-2 text-xs"
                         />
                       </div>
                       <div>
                         <label className="block text-xs font-bold text-[#1C352D] mb-1">
-                          Vállalt válaszidő (munkanap)
+                          {tr({ en: "Committed response time (business days)", hu: "Vállalt válaszidő (munkanap)" })}
                         </label>
                         <input
                           type="number"
@@ -3507,7 +3538,7 @@ export default function App() {
                     type="submit"
                     className="w-full rounded-xl bg-[#1C352D] hover:bg-[#4A7C6F] py-3 text-xs sm:text-sm font-extrabold text-white shadow transition cursor-pointer"
                   >
-                    ✨ Fiók létrehozása és belépés →
+                    {tr({ en: "✨ Create account and sign in →", hu: "✨ Fiók létrehozása és belépés →" })}
                   </button>
                 </form>
               )}
@@ -3527,7 +3558,7 @@ export default function App() {
               <div className="flex items-center gap-2 text-[#BE123C]">
                 <AlertTriangle className="h-5 w-5" />
                 <h3 className="font-display text-lg font-extrabold">
-                  Munkáltatói mulasztás / Elmaradt interjú jelentése
+                  {tr({ en: "Report employer misconduct / missed interview", hu: "Munkáltatói mulasztás / Elmaradt interjú jelentése" })}
                 </h3>
               </div>
               <button
@@ -3540,10 +3571,20 @@ export default function App() {
             </div>
 
             <p className="text-xs text-[#1C352D]/80 leading-relaxed">
+              {lang === "en" ? (
+                <>
+                  Under ClearJob's mutual accountability guarantee, your report is recorded on the application, the company is notified, and it{" "}
+                  <strong>automatically lowers the employer's public reliability rate</strong>{" "}
+                  on the job board.
+                </>
+              ) : (
+                <>
               A ClearJob kölcsönös elszámoltathatósági garanciája alapján a bejelentésed
               jegyzőkönyvként rögzül a jelentkezésnél, értesítést küld a cégnek, és{" "}
               <strong>automatikusan csökkenti a munkáltató nyilvános Megbízhatósági rátáját</strong>{" "}
               az állásbörzén.
+                </>
+              )}
             </p>
 
             <div className="space-y-2.5">
@@ -3556,8 +3597,7 @@ export default function App() {
                   className="mt-0.5"
                 />
                 <span>
-                  A munkáltató képviselője előzetes jelzés nélkül nem jelent meg a leegyeztetett
-                  interjún
+                  {tr({ en: "The employer's representative did not show up for the scheduled interview without prior notice", hu: "A munkáltató képviselője előzetes jelzés nélkül nem jelent meg a leegyeztetett interjún" })}
                 </span>
               </label>
 
@@ -3569,19 +3609,19 @@ export default function App() {
                   onChange={() => setReportReasonType("no_feedback")}
                   className="mt-0.5"
                 />
-                <span>A munkáltató nem jelzett vissza a hirdetésben vállalt határidőig</span>
+                <span>{tr({ en: "The employer did not respond by the deadline stated in the posting", hu: "A munkáltató nem jelzett vissza a hirdetésben vállalt határidőig" })}</span>
               </label>
             </div>
 
             <div>
               <label className="block text-xs font-bold text-[#1C352D] mb-1">
-                Rövid megjegyzés a jegyzőkönyvhöz (opcionális):
+                {tr({ en: "Short note for the record (optional):", hu: "Rövid megjegyzés a jegyzőkönyvhöz (opcionális):" })}
               </label>
               <textarea
                 rows={2}
                 value={reportCustomNote}
                 onChange={(e) => setReportCustomNote(e.target.value)}
-                placeholder="Pl. 20 percet vártam a Google Meet szobában, senki nem csatlakozott..."
+                placeholder={tr({ en: "e.g. I waited 20 minutes in the Google Meet room, nobody joined...", hu: "Pl. 20 percet vártam a Google Meet szobában, senki nem csatlakozott..." })}
                 className="w-full rounded-xl border border-[#DCE7E2] bg-[#F3F6F4] p-3 text-xs"
               />
             </div>
@@ -3861,7 +3901,7 @@ export default function App() {
                   },
                 ].map((pkg) => (
                   <button
-                    key={pkg.name}
+                    key={pkg.tier}
                     type="button"
                     onClick={() => setJobForm({ ...jobForm, packageTier: pkg.name })}
                     className={`rounded-xl border p-3 text-left transition cursor-pointer ${

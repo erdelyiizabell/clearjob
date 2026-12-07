@@ -280,8 +280,19 @@ export async function uploadCv(uid: string, file: File): Promise<string | null> 
   return path;
 }
 
-export function translateAuthError(msg: string): string {
+export function translateAuthError(msg: string, lang: "en" | "hu" = "hu"): string {
   const m = msg.toLowerCase();
+  if (lang === "en") {
+    if (m.includes("invalid login credentials")) return "Incorrect email or password.";
+    if (m.includes("email not confirmed"))
+      return "Your email address is not confirmed yet. Please click the link in the confirmation email.";
+    if (m.includes("already registered") || m.includes("already been registered"))
+      return "This email address is already registered. Please sign in!";
+    if (m.includes("password should be at least")) return "The password must be at least 6 characters long.";
+    if (m.includes("rate limit")) return "Too many attempts. Please try again in a few minutes.";
+    if (m.includes("invalid") && m.includes("email")) return "Invalid email address.";
+    return `An error occurred: ${msg}`;
+  }
   if (m.includes("invalid login credentials")) return "Hibás e-mail cím vagy jelszó.";
   if (m.includes("email not confirmed"))
     return "Az e-mail címed még nincs megerősítve. Kérjük, kattints a megerősítő levélben kapott linkre.";
