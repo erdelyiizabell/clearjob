@@ -179,7 +179,6 @@ export default function App() {
   const [regEmail, setRegEmail] = useState("");
   const [regPassword, setRegPassword] = useState("");
   // Candidate specific reg fields
-  const [regTitle, setRegTitle] = useState("");
   const [regExpYears, setRegExpYears] = useState(0);
   const [regSalary, setRegSalary] = useState("");
   const [regSkillsText, setRegSkillsText] = useState("");
@@ -297,13 +296,21 @@ export default function App() {
     const meta = (u.user_metadata ?? {}) as Record<string, unknown>;
 
     // Regisztrációkor megadott jelölti extra mezők mentése (egyszer, ha még üres)
-    if (p.role === "candidate" && !p.title && typeof meta.title === "string" && meta.title) {
+    const hasRegMeta =
+      (Number(meta.experience_years) || 0) > 0 ||
+      Boolean(typeof meta.expected_salary === "string" && meta.expected_salary.trim()) ||
+      (Array.isArray(meta.skills) && meta.skills.length > 0);
+    if (
+      p.role === "candidate" &&
+      !p.experience_years &&
+      !p.expected_salary &&
+      (!p.skills || p.skills.length === 0) &&
+      hasRegMeta
+    ) {
       const patch = {
-        title: meta.title,
         experience_years: Number(meta.experience_years) || 0,
         expected_salary: String(meta.expected_salary ?? ""),
         skills: Array.isArray(meta.skills) ? (meta.skills as string[]) : [],
-        bio: String(meta.bio ?? ""),
       };
       const { error } = await supabase.from("profiles").update(patch).eq("id", u.id);
       if (!error) p = { ...p, ...patch };
@@ -358,7 +365,7 @@ export default function App() {
           recipientEmail: p.email,
           subject: tr({ en: "Welcome to ClearJob! Your profile is ready", hu: "Üdvözlünk a ClearJobon! A profilod elkészült" }),
           message: tr({ en: `Registration successful (${p.name}). You can now answer concrete role questions and track applications in real time!`, hu: `Sikeres regisztráció (${p.name}). Mostantól konkrét kérdések alapján, valós idejű követéssel jelentkezhetsz!` }),
-          emailBodyHtml: lang === "en" ? `Dear ${p.name},\n\nThank you for registering on ClearJob.hu, the 100% transparent job platform!\n\n• Registered position: ${p.title ?? ""}\n• Uploaded CV: ${cvNameFromPath(p.cv_path) || "none yet"}\n• Skills: ${(p.skills ?? []).join(", ")}\n\nOn ClearJob there is no keyword-based CV rejection — you answer concrete questions from employers and track your application in real time.\n\nBest regards,\nThe ClearJob Team` : `Kedves ${p.name}!\n\nKöszönjük, hogy regisztráltál a ClearJob.hu 100%-ban transzparens állásportálra!\n\n• Regisztrált pozíció: ${p.title ?? ""}\n• Feltöltött önéletrajz: ${cvNameFromPath(p.cv_path) || "még nincs"}\n• Készségek: ${(p.skills ?? []).join(", ")}\n\nA ClearJobon nincs kulcsszavas CV-kiszórás — konkrét kérdésekre adott válaszaid alapján kerülsz a HR elé, és valós időben követheted a folyamatot.\n\nÜdvözlettel,\nClearJob Csapat`,
+          emailBodyHtml: lang === "en" ? `Dear ${p.name},\n\nThank you for registering on ClearJob.hu, the 100% transparent job platform!\n\n${p.title ? `• Headline: ${p.title}\n` : ""}• Uploaded CV: ${cvNameFromPath(p.cv_path) || "none yet"}\n• Skills: ${(p.skills ?? []).join(", ")}\n\nOn ClearJob there is no keyword-based CV rejection — you answer concrete questions from employers and track your application in real time.\n\nBest regards,\nThe ClearJob Team` : `Kedves ${p.name}!\n\nKöszönjük, hogy regisztráltál a ClearJob.hu 100%-ban transzparens állásportálra!\n\n${p.title ? `• Bemutatkozás: ${p.title}\n` : ""}• Feltöltött önéletrajz: ${cvNameFromPath(p.cv_path) || "még nincs"}\n• Készségek: ${(p.skills ?? []).join(", ")}\n\nA ClearJobon nincs kulcsszavas CV-kiszórás — konkrét kérdésekre adott válaszaid alapján kerülsz a HR elé, és valós időben követheted a folyamatot.\n\nÜdvözlettel,\nClearJob Csapat`,
           type: "status_change",
         });
       } else {
@@ -592,13 +599,9 @@ export default function App() {
           company_name: isCand ? "" : compName,
           ...(isCand
             ? {
-                title: regTitle.trim(),
                 experience_years: Number(regExpYears) || 0,
                 expected_salary: regSalary.trim(),
                 skills: parsedSkills,
-                bio: regTitle.trim()
-                  ? tr({ en: `${regTitle.trim()} with ${regExpYears} years of professional experience.`, hu: `${regExpYears} év szakmai tapasztalattal rendelkező ${regTitle.trim()}.` })
-                  : "",
               }
             : { feedback_guarantee_days: Number(regGuaranteeDays) || 3 }),
         },
@@ -929,8 +932,8 @@ export default function App() {
               }),
         emailBodyHtml:
           lang === "en"
-            ? `Dear HR Team,\n\nA new pre-qualified application has arrived on ClearJob:\n• Position: ${job.title}\n• Candidate: ${effectiveProfile.name} (${effectiveProfile.title})\n• Experience: ${effectiveProfile.experienceYears} years${answersSummary}\n\nPlease respond to the candidate on the Employer dashboard within the committed ${job.feedbackGuaranteeDays} business days.\n\nBest regards,\nClearJob`
-            : `Kedves HR Csapat!\n\nÚj előszűrt jelentkezés érkezett a ClearJobon:\n• Pozíció: ${job.title}\n• Jelölt: ${effectiveProfile.name} (${effectiveProfile.title})\n• Tapasztalat: ${effectiveProfile.experienceYears} év${answersSummary}\n\nKérjük, a vállalt ${job.feedbackGuaranteeDays} munkanapon belül jelezzen vissza a jelöltnek a Munkáltatói vezérlőpulton.\n\nÜdvözlettel,\nClearJob`,
+            ? `Dear HR Team,\n\nA new pre-qualified application has arrived on ClearJob:\n• Position: ${job.title}\n• Candidate: ${effectiveProfile.name}${effectiveProfile.title ? ` (${effectiveProfile.title})` : ""}\n• Experience: ${effectiveProfile.experienceYears} years${answersSummary}\n\nPlease respond to the candidate on the Employer dashboard within the committed ${job.feedbackGuaranteeDays} business days.\n\nBest regards,\nClearJob`
+            : `Kedves HR Csapat!\n\nÚj előszűrt jelentkezés érkezett a ClearJobon:\n• Pozíció: ${job.title}\n• Jelölt: ${effectiveProfile.name}${effectiveProfile.title ? ` (${effectiveProfile.title})` : ""}\n• Tapasztalat: ${effectiveProfile.experienceYears} év${answersSummary}\n\nKérjük, a vállalt ${job.feedbackGuaranteeDays} munkanapon belül jelezzen vissza a jelöltnek a Munkáltatói vezérlőpulton.\n\nÜdvözlettel,\nClearJob`,
         type: "new_application",
       },
       [job.employerId]
@@ -1754,14 +1757,14 @@ export default function App() {
                     {lang === "en" ? (
                       <>
                         On ClearJob every job posting publicly shows the employer's{" "}
-                        <strong className="text-[#24332C]">average response time</strong>, its{" "}
+                        <strong className="text-[#24332C]">committed feedback deadline</strong>, its{" "}
                         <strong className="text-[#24332C]">reliability rate</strong> and{" "}
                         <strong className="text-[#24332C]">concrete upfront criteria (zero keyword rejection)</strong>.
                       </>
                     ) : (
                       <>
                     A ClearJobon minden álláshirdetés mellett nyilvános a munkáltató{" "}
-                    <strong className="text-[#24332C]">átlagos válaszadási ideje</strong>, a{" "}
+                    <strong className="text-[#24332C]">vállalt visszajelzési határideje</strong>, a{" "}
                     <strong className="text-[#24332C]">megbízhatósági rátája</strong> és a{" "}
                     <strong className="text-[#24332C]">konkrét előszűrő feltételek (nulla kulcsszavas kiszórás)</strong>.
                       </>
@@ -2023,7 +2026,14 @@ export default function App() {
 
                         <span className="inline-flex items-center gap-1 rounded-xl bg-[#F2F5F0] px-2.5 py-1.5 text-xs font-semibold text-[#24332C]">
                           <Clock className="h-3.5 w-3.5 text-[#467F65]" />
-                          <span>{tr({ en: "Avg. response:", hu: "Átl. válasz:" })} {job.avgResponseTime}</span>
+                          <span>
+                            {job.avgResponseTime
+                              ? `${tr({ en: "Avg. response:", hu: "Átl. válasz:" })} ${job.avgResponseTime}`
+                              : tr({
+                                  en: `Response guarantee: within ${job.feedbackGuaranteeDays} business days`,
+                                  hu: `Vállalt válasz: ${job.feedbackGuaranteeDays} munkanapon belül`,
+                                })}
+                          </span>
                         </span>
                       </div>
 
@@ -2148,7 +2158,8 @@ export default function App() {
                 {tr({ en: "Welcome,", hu: "Üdv," })} {candidateProfile.name}!
               </h1>
               <p className="text-xs sm:text-sm text-[#5C6F65]">
-                {candidateProfile.title} · {tr({ en: "Uploaded CV:", hu: "Feltöltött CV:" })}{" "}
+                {candidateProfile.title ? `${candidateProfile.title} · ` : ""}
+                {tr({ en: "Uploaded CV:", hu: "Feltöltött CV:" })}{" "}
                 <strong className="text-[#24332C]">{cvLabel(candidateProfile.cvFileName)}</strong>
               </p>
               {candidateProfile.internalWarnings.length > 0 && (
@@ -2515,7 +2526,7 @@ export default function App() {
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-[#24332C] mb-1">
-                      {tr({ en: "Professional title / Position", hu: "Szakmai megnevezés / Pozíció" })}
+                      {tr({ en: "Short headline / target area (optional)", hu: "Rövid bemutatkozó sor / célterület (opcionális)" })}
                     </label>
                     <input
                       type="text"
@@ -2523,6 +2534,7 @@ export default function App() {
                       onChange={(e) =>
                         setCandidateProfile({ ...candidateProfile, title: e.target.value })
                       }
+                      placeholder={tr({ en: "e.g. Open to marketing or operations roles", hu: "Pl. Nyitott vagyok marketing vagy operatív területre" })}
                       className="w-full rounded-xl border border-[#DCE6DD] bg-[#F2F5F0] px-3.5 py-2.5 text-sm"
                     />
                   </div>
@@ -2996,9 +3008,11 @@ export default function App() {
                                 <div className="font-display text-sm font-extrabold text-[#24332C]">
                                   {app.candidateName}
                                 </div>
-                                <div className="text-[11px] text-[#5C6F65] line-clamp-1">
-                                  {app.candidateRole}
-                                </div>
+                                {app.candidateRole && (
+                                  <div className="text-[11px] text-[#5C6F65] line-clamp-1">
+                                    {app.candidateRole}
+                                  </div>
+                                )}
                               </div>
                               {(app.screeningAnswers?.length ?? 0) > 0 && (
                                 <span
@@ -3151,7 +3165,8 @@ export default function App() {
                         {app.candidateName}
                       </h3>
                       <p className="text-xs text-[#5C6F65]">
-                        {app.candidateRole} · {app.candidateExperienceYears} {tr({ en: "years of experience", hu: "év tapasztalat" })} ·{" "}
+                        {app.candidateRole ? `${app.candidateRole} · ` : ""}
+                        {app.candidateExperienceYears} {tr({ en: "years of experience", hu: "év tapasztalat" })} ·{" "}
                         {app.candidateLocation}
                       </p>
                       <div className="flex flex-wrap gap-1.5 pt-1">
@@ -3545,7 +3560,14 @@ export default function App() {
                 <div className="flex items-center gap-2 text-xs text-[#5C6F65]">
                   <span>{selectedJobDetail.company}</span>
                   <span>·</span>
-                  <span>{tr({ en: "Average response time:", hu: "Átlagos válaszidő:" })} {selectedJobDetail.avgResponseTime}</span>
+                  <span>
+                    {selectedJobDetail.avgResponseTime
+                      ? `${tr({ en: "Average response time:", hu: "Átlagos válaszidő:" })} ${selectedJobDetail.avgResponseTime}`
+                      : tr({
+                          en: `Feedback guarantee: within ${selectedJobDetail.feedbackGuaranteeDays} business days`,
+                          hu: `Vállalt válaszidő: ${selectedJobDetail.feedbackGuaranteeDays} munkanapon belül`,
+                        })}
+                  </span>
                   <span>·</span>
                   <span>{tr({ en: "Reliability:", hu: "Megbízhatóság:" })} {selectedJobDetail.reliabilityRate}%</span>
                 </div>
@@ -3684,15 +3706,15 @@ export default function App() {
 
       {/* 2. FULL AUTHENTICATION & REGISTRATION MODAL (Login / Register + Role + PDF CV Upload) */}
       {authModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/55 p-4 sm:py-8 overflow-y-auto">
-          <div className="w-full max-w-lg rounded-3xl bg-white shadow-2xl border border-[#DCE6DD] overflow-hidden my-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 sm:p-6">
+          <div className="w-full max-w-lg max-h-[92vh] flex flex-col rounded-3xl bg-white shadow-2xl border border-[#DCE6DD] overflow-hidden">
             {/* Modal Header */}
-            <div className="bg-[#E3EFE6] px-6 py-5 text-[#24332C] border-b border-[#DCE6DD] flex items-center justify-between">
+            <div className="shrink-0 bg-[#E3EFE6] px-6 py-4 text-[#24332C] border-b border-[#DCE6DD] flex items-center justify-between">
               <div>
                 <span className="text-[10px] font-bold uppercase tracking-widest text-[#467F65]">
                   {tr({ en: "ClearJob Authentication & Roles", hu: "ClearJob Hitelesítés & Szerepkörök" })}
                 </span>
-                <h3 className="font-display text-xl font-extrabold">
+                <h3 className="font-display text-lg sm:text-xl font-extrabold">
                   {authMode === "login"
                     ? tr({ en: "Sign in to your account", hu: "Bejelentkezés a fiókodba" })
                     : tr({ en: "Register a new transparent account", hu: "Új Transzparens Fiók Regisztrációja" })}
@@ -3707,7 +3729,7 @@ export default function App() {
               </button>
             </div>
 
-            <div className="p-6 space-y-5">
+            <div className="flex-1 min-h-0 overflow-y-auto p-6 space-y-5">
               {/* Mode Switcher: Bejelentkezés vs Regisztráció */}
               <div className="grid grid-cols-2 gap-2 rounded-2xl bg-[#F2F5F0] p-1.5 border border-[#DCE6DD]">
                 <button
@@ -3886,36 +3908,28 @@ export default function App() {
                       <div className="grid gap-3 sm:grid-cols-2">
                         <div>
                           <label className="block text-xs font-bold text-[#24332C] mb-1">
-                            {tr({ en: "Professional position / Job title *", hu: "Szakmai pozíció / Munkakör *" })}
+                            {tr({ en: "Experience (years)", hu: "Tapasztalat (év)" })}
                           </label>
                           <input
-                            type="text"
-                            required
-                            value={regTitle}
-                            onChange={(e) => setRegTitle(e.target.value)}
+                            type="number"
+                            min={0}
+                            max={40}
+                            value={regExpYears}
+                            onChange={(e) => setRegExpYears(Number(e.target.value))}
                             className="w-full rounded-xl border border-[#DCE6DD] bg-[#F2F5F0] px-3.5 py-2 text-xs"
                           />
                         </div>
                         <div>
                           <label className="block text-xs font-bold text-[#24332C] mb-1">
-                            {tr({ en: "Experience (years) & salary expectation", hu: "Tapasztalat (év) & Bérigény" })}
+                            {tr({ en: "Salary expectation (optional)", hu: "Bérigény (opcionális)" })}
                           </label>
-                          <div className="flex gap-2">
-                            <input
-                              type="number"
-                              min={0}
-                              max={40}
-                              value={regExpYears}
-                              onChange={(e) => setRegExpYears(Number(e.target.value))}
-                              className="w-16 rounded-xl border border-[#DCE6DD] bg-[#F2F5F0] px-2.5 py-2 text-xs"
-                            />
-                            <input
-                              type="text"
-                              value={regSalary}
-                              onChange={(e) => setRegSalary(e.target.value)}
-                              className="flex-1 rounded-xl border border-[#DCE6DD] bg-[#F2F5F0] px-2.5 py-2 text-xs"
-                            />
-                          </div>
+                          <input
+                            type="text"
+                            value={regSalary}
+                            onChange={(e) => setRegSalary(e.target.value)}
+                            placeholder={tr({ en: "e.g. EUR 2,500 gross", hu: "Pl. bruttó 850 000 Ft" })}
+                            className="w-full rounded-xl border border-[#DCE6DD] bg-[#F2F5F0] px-3.5 py-2 text-xs"
+                          />
                         </div>
                       </div>
 
@@ -4175,7 +4189,7 @@ export default function App() {
                   {selectedCandidateModal.candidateName}
                 </h3>
                 <p className="text-xs text-[#5C6F65]">
-                  {selectedCandidateModal.candidateRole} ·{" "}
+                  {selectedCandidateModal.candidateRole ? `${selectedCandidateModal.candidateRole} · ` : ""}
                   {selectedCandidateModal.candidateExperienceYears} {tr({ en: "years of experience", hu: "év tapasztalat" })} ·{" "}
                   {selectedCandidateModal.candidateEmail}
                 </p>

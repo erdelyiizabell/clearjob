@@ -134,7 +134,7 @@ export interface JobPosting {
   salaryRange: string;
   salaryMin: number;
   salaryMax: number;
-  avgResponseTime: string;
+  avgResponseTime?: string;
   reliabilityRate: number; // 0-100%
   reliabilityIncidents: number;
   feedbackGuaranteeDays: number;

@@ -67,7 +67,7 @@ export function rowToJob(r: Row): JobPosting {
     salaryRange: r.salary_range ?? "",
     salaryMin: r.salary_min ?? 0,
     salaryMax: r.salary_max ?? 0,
-    avgResponseTime: `${r.feedback_guarantee_days ?? 3} munkanapon belül`,
+    avgResponseTime: undefined,
     reliabilityRate: r.employer?.reliability_rate ?? 100,
     reliabilityIncidents: r.employer?.reliability_incidents ?? 0,
     feedbackGuaranteeDays: r.feedback_guarantee_days ?? 3,
