@@ -19,14 +19,14 @@ function initialLang(): Lang {
 
 const META = {
   en: {
-    title: "ClearJob — The transparent job platform & AI-powered ATS",
+    title: "ClearJob — Transparent job platform & question-based ATS",
     description:
-      "No more unanswered applications. Track your CV in real time with mutual accountability and AI-powered hiring support.",
+      "No keyword-based CV rejection, no unanswered applications. Screen on concrete answers, track your CV in real time, and get guaranteed human feedback.",
   },
   hu: {
-    title: "ClearJob — 100%-ban transzparens állásportál és AI-alapú ATS rendszer",
+    title: "ClearJob — 100%-ban transzparens állásportál és kérdés-alapú ATS",
     description:
-      "Nincs több válasz nélküli jelentkezés. Kövesd valós időben, hol tart az önéletrajzod, kölcsönös elszámoltathatósággal és AI-alapú HR támogatással.",
+      "Nincs kulcsszavas CV-kiszórás és nincs válasz nélküli jelentkezés. Konkrét válaszokra épülő előszűrés, valós idejű követés és garantált emberi visszajelzés.",
   },
 };
 
@@ -55,8 +55,43 @@ export function useLang() {
   return ctx;
 }
 
-export function LangSwitcher({ className = "", dark = false }: { className?: string; dark?: boolean }) {
+export function LangSwitcher({
+  className = "",
+  dark = false,
+  minimal = false,
+}: {
+  className?: string;
+  dark?: boolean;
+  minimal?: boolean;
+}) {
   const { lang, setLang } = useLang();
+  if (minimal) {
+    return (
+      <div className={`inline-flex items-center gap-1.5 text-sm ${className}`} role="group" aria-label="Language">
+        <button
+          type="button"
+          onClick={() => setLang("en")}
+          aria-pressed={lang === "en"}
+          className={`cursor-pointer transition ${
+            lang === "en" ? "font-semibold text-ink" : "text-ink/45 hover:text-ink/80"
+          }`}
+        >
+          EN
+        </button>
+        <span className="text-ink/25">/</span>
+        <button
+          type="button"
+          onClick={() => setLang("hu")}
+          aria-pressed={lang === "hu"}
+          className={`cursor-pointer transition ${
+            lang === "hu" ? "font-semibold text-ink" : "text-ink/45 hover:text-ink/80"
+          }`}
+        >
+          HU
+        </button>
+      </div>
+    );
+  }
   return (
     <div
       className={`inline-flex rounded-lg border p-0.5 text-xs font-semibold ${

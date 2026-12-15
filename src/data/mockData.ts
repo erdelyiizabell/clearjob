@@ -1,3 +1,5 @@
+import type { ScreeningAnswer, ScreeningQuestion } from "../lib/screening";
+
 export type ApplicationStatus =
   | "received"          // Beérkezett
   | "ai_screening"      // AI és HR előszűrés
@@ -33,9 +35,9 @@ export const STATUS_CONFIG: Record<ApplicationStatus, StatusMeta> = {
   },
   ai_screening: {
     id: "ai_screening",
-    label: "AI és HR előszűrés",
-    shortLabel: "AI & HR előszűrés",
-    description: "Tapasztalat és készségek megfelelőségének automatikus és HR vizsgálata.",
+    label: "Előszűrés & HR átnézés",
+    shortLabel: "Előszűrés",
+    description: "A konkrét válaszok és a profil HR-átnézése.",
     colorHex: "#4A7C6F",
     bgClass: "bg-[#D1E2DC]",
     textClass: "text-[#1C352D]",
@@ -101,7 +103,7 @@ export const STATUS_CONFIG: Record<ApplicationStatus, StatusMeta> = {
 
 const STATUS_EN: Record<ApplicationStatus, { label: string; shortLabel: string; description: string }> = {
   received: { label: "Received", shortLabel: "Received", description: "The system has recorded the application and forwarded it to HR." },
-  ai_screening: { label: "AI & HR screening", shortLabel: "AI & HR screening", description: "Automated and HR review of experience and skill fit." },
+  ai_screening: { label: "Screening & HR review", shortLabel: "Screening", description: "HR review of your concrete screening answers and profile." },
   in_review: { label: "Under review", shortLabel: "Under review", description: "The hiring manager is personally reviewing the profile and portfolio." },
   confirmed: { label: "Confirmed – Scheduling", shortLabel: "Confirmed / Interview", description: "You made it to the next round! Pick an interview slot in the built-in calendar." },
   rejected: { label: "Rejected", shortLabel: "Rejected", description: "Closed with a mandatory professional HR justification and constructive feedback." },
@@ -142,6 +144,7 @@ export interface JobPosting {
   benefits: string[];
   availableSlots: string[];
   packageTier?: string;
+  screeningQuestions?: ScreeningQuestion[];
 }
 
 export interface ApplicationItem {
@@ -168,6 +171,8 @@ export interface ApplicationItem {
   noShowReportedBy?: "candidate" | "employer";
   noShowReason?: string;
   candidateInternalWarning?: string;
+  candidateCvPath?: string;
+  screeningAnswers?: ScreeningAnswer[];
   timeline: {
     date: string;
     title: string;
@@ -186,7 +191,7 @@ export interface NotificationLog {
   emailBodyHtml: string;
   createdAt: string;
   read: boolean;
-  type: "status_change" | "interview" | "no_show" | "position_filled" | "new_application";
+  type: "status_change" | "interview" | "no_show" | "position_filled" | "new_application" | "screening_rejected";
 }
 
 export interface CandidateProfile {

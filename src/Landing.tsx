@@ -1,20 +1,6 @@
 import { useState } from "react";
-import {
-  ShieldCheck,
-  Clock,
-  Sparkles,
-  Bell,
-  ArrowRight,
-  Check,
-  Briefcase,
-  BarChart3,
-  Users,
-  Globe2,
-  Lock,
-  ChevronDown,
-  Menu,
-  X,
-} from "lucide-react";
+import { ChevronDown, Menu, X } from "lucide-react";
+import ClearJobLogo from "./components/ClearJobLogo";
 import { LangSwitcher, useLang } from "./i18n";
 
 type Props = { onEnter: () => void };
@@ -22,505 +8,475 @@ type Props = { onEnter: () => void };
 const T = {
   en: {
     nav: [
-      ["Product", "#product"],
       ["How it works", "#how"],
-      ["For employers", "#employers"],
+      ["For companies", "#employers"],
       ["FAQ", "#faq"],
     ],
     signIn: "Sign in",
     getStarted: "Get started",
-    badgeNew: "New",
-    badge: "AI-powered screening is live",
-    h1a: "Hiring, with nothing",
-    h1b: "left unanswered.",
-    sub: "ClearJob is the transparent job platform and AI-powered ATS that gives every candidate real-time visibility — and every employer a faster, fairer hiring process.",
-    ctaCandidate: "Find your next role",
-    ctaEmployer: "Start hiring",
-    note: "Free for candidates · No credit card required",
-    mockNav: ["Dashboard", "Applications", "Saved jobs", "Messages", "Profile"],
-    mockTitle: "Your applications",
-    mockActive: "4 active",
-    mockRows: [
-      ["Senior Frontend Engineer", "Northwind · Remote", "Interview"],
-      ["Product Designer", "Lumen Labs · Berlin", "In review"],
-      ["UX Researcher", "Atlas Health · London", "Received"],
-      ["Design Engineer", "Orbit · Amsterdam", "Offer"],
+    heroTitle: "A job search where people actually write back.",
+    heroSub:
+      "No algorithm silently rejecting your CV over missing keywords. Answer a few honest questions up front, and hear back from real people.",
+    heroCta: "Find your next role",
+    heroLink: "I'm hiring",
+    demoLabel: "Try a quick check",
+    demoQuestion: "How many days a week can you come into the office?",
+    demoOk: "Great — your application goes straight to a real person on the team.",
+    demoBlocked:
+      "This role needs at least 4 office days, so we tell you right away instead of making you wait. If 4 works for you, just tap 4.",
+    principlesTitle: "Built on straight talk, not keyword games.",
+    principles: [
+      [
+        "Real people read every match",
+        "Your background shouldn't be judged by a word-matching script. When the basics fit, an actual human reviews your profile.",
+      ],
+      [
+        "Clear expectations before you apply",
+        "You see the salary range, office days, and must-have requirements up front — before spending an hour tailoring a cover letter.",
+      ],
+      [
+        "Honest notice if something doesn't fit",
+        "If a mandatory requirement doesn't line up, you find out immediately with a clear, polite reason — never weeks of silence.",
+      ],
+      [
+        "A promised reply window",
+        "Companies commit to a clear response deadline, and you can follow every step of your application live.",
+      ],
     ],
-    stats: [
-      ["100%", "Response rate"],
-      ["3×", "Faster screening"],
-      ["14 days", "Max feedback time"],
-      ["GDPR", "Compliant by design"],
-    ],
-    platformEyebrow: "Platform",
-    platformTitle: "Everything you need for transparent hiring",
-    platformSub: "One platform that connects candidates and employers with clarity, accountability and intelligence.",
-    features: [
-      ["Real-time application tracking", "Candidates see every stage — received, reviewed, interview, decision — the moment it happens."],
-      ["Guaranteed feedback SLA", "Employers commit to a response deadline. No more ghosting, no more black holes."],
-      ["AI-assisted screening", "Smart ranking and summaries help recruiters focus on the best-fit talent, faster."],
-      ["Automated notifications", "Every status change triggers a clear, timely email — keeping everyone aligned."],
-      ["Hiring analytics", "Measure time-to-hire, response rates and pipeline health from a single dashboard."],
-      ["Privacy by design", "GDPR-ready infrastructure with secure CV storage and granular access control."],
-    ],
-    howEyebrow: "How it works",
-    howTitle: "From application to answer, in three steps.",
+    howTitle: "Three calm steps — zero black holes.",
     steps: [
-      ["Create your profile", "Upload your CV once and build a profile that stands out to top employers."],
-      ["Apply with confidence", "Every listing shows salary range, process stages and a guaranteed response date."],
-      ["Track in real time", "Follow each step of the process and get notified the moment anything changes."],
+      [
+        "01",
+        "Share your profile once",
+        "Upload your CV and tell us in plain words what kind of work you do.",
+      ],
+      [
+        "02",
+        "Answer a few concrete questions",
+        "Instead of hidden keyword traps, every role asks a handful of honest, practical questions.",
+      ],
+      [
+        "03",
+        "Hear back from the team",
+        "Track every update live and get instant notifications by email whenever someone moves your application forward.",
+      ],
     ],
-    empEyebrow: "For employers",
-    empTitle: "Hire faster. Build trust. Stand out.",
-    empSub: "A modern ATS that turns transparency into your competitive advantage — attracting better candidates and strengthening your employer brand.",
-    empList: [
-      "AI-ranked candidate shortlists",
-      "Visual hiring pipelines for your whole team",
-      "Automated, on-brand candidate communication",
-      "Analytics on time-to-hire and response rates",
+    empTitle: "Spend your time with people who actually fit the role.",
+    empSub:
+      "Add your role's concrete dealbreakers up front. Candidates who can't meet one get a respectful, immediate explanation before submitting — saving your team hours of inbox sorting.",
+    empBullets: [
+      "Custom practical questions tailored to each role",
+      "Simple visual board to move candidates through stages",
+      "Automatic email updates so nobody is left wondering",
+      "Public reliability score that builds real candidate trust",
     ],
-    postJob: "Post a job",
+    empCta: "Post a job",
     empStats: [
-      ["1,240", "Candidates screened"],
-      ["4.2 days", "Avg. time to first response"],
-      ["+38%", "Offer acceptance rate"],
-      ["12", "Countries hiring"],
+      ["0", "Keyword CV rejections"],
+      ["Instant", "Feedback when a criterion differs"],
+      ["100%", "Pre-qualified applicants"],
+      ["Human", "Review on every submission"],
     ],
-    faqTitle: "Frequently asked questions",
+    faqTitle: "Questions people usually ask",
     faqs: [
-      ["Is ClearJob free for candidates?", "Yes. Creating a profile, applying to roles and tracking your applications is completely free, forever."],
-      ["How does the feedback guarantee work?", "Every job posting carries a response deadline. Employers are accountable for updating each candidate's status before it expires."],
-      ["Can I use ClearJob as our company's ATS?", "Absolutely. ClearJob includes a full applicant tracking system with pipelines, AI screening and automated candidate communication."],
-      ["Where is my data stored?", "All data is stored on secure, EU-based infrastructure and handled in line with GDPR."],
+      [
+        "Is ClearJob free for job seekers?",
+        "Yes. Creating your profile, applying, and tracking every step is completely free, always.",
+      ],
+      [
+        "Why don't you use AI keyword CV scoring?",
+        "Automated keyword filters routinely reject great people just because they phrased a skill differently. We believe clear, concrete questions are fairer and faster for both sides.",
+      ],
+      [
+        "Can our team manage the whole hiring process here?",
+        "Yes. You get custom screening questions, a visual candidate board, interview slot booking, and automatic emails in one place.",
+      ],
+      [
+        "Where is my data stored?",
+        "Everything lives on secure EU servers and is handled strictly in line with GDPR.",
+      ],
     ],
-    ctaTitle: "Ready for hiring without the black hole?",
-    ctaSub: "Join the candidates and companies building a more transparent job market.",
-    ctaPrimary: "Create free account",
-    ctaSecondary: "Talk to sales",
-    tagline: "The transparent job platform and AI-powered ATS.",
-    footer: [
-      ["Product", ["Features", "Pricing", "For employers", "Changelog"]],
-      ["Company", ["About", "Careers", "Blog", "Contact"]],
-      ["Legal", ["Privacy", "Terms", "GDPR", "Cookies"]],
-    ],
-    rights: "All rights reserved.",
+    ctaTitle: "Ready for a more human way to hire — and get hired?",
+    ctaSub: "Free for candidates, always.",
+    ctaCta: "Create free account",
+    tagline: "Honest hiring built on real answers.",
   },
   hu: {
     nav: [
-      ["Termék", "#product"],
       ["Hogyan működik", "#how"],
-      ["Munkáltatóknak", "#employers"],
+      ["Cégeknek", "#employers"],
       ["GYIK", "#faq"],
     ],
     signIn: "Belépés",
     getStarted: "Kezdjük",
-    badgeNew: "Új",
-    badge: "Elérhető az AI-alapú előszűrés",
-    h1a: "Toborzás, ahol egy",
-    h1b: "kérdés sem marad válasz nélkül.",
-    sub: "A ClearJob egy transzparens állásportál és AI-alapú ATS: a jelöltek valós időben látják, hol tartanak, a munkáltatók pedig gyorsabban és igazságosabban toboroznak.",
-    ctaCandidate: "Találd meg a következő munkád",
-    ctaEmployer: "Toborzás indítása",
-    note: "Jelölteknek ingyenes · Bankkártya nem szükséges",
-    mockNav: ["Irányítópult", "Jelentkezések", "Mentett állások", "Üzenetek", "Profil"],
-    mockTitle: "Jelentkezéseid",
-    mockActive: "4 aktív",
-    mockRows: [
-      ["Senior Frontend fejlesztő", "Northwind · Távmunka", "Interjú"],
-      ["Termékdizájner", "Lumen Labs · Berlin", "Átnézés alatt"],
-      ["UX kutató", "Atlas Health · London", "Beérkezett"],
-      ["Design Engineer", "Orbit · Amszterdam", "Ajánlat"],
+    heroTitle: "Álláskeresés, ahol tényleg kapsz választ.",
+    heroSub:
+      "Nem dobja ki az önéletrajzodat egy algoritmus kulcsszavak miatt. Pár egyenes kérdésre válaszolsz előre, és valódi emberektől kapsz őszinte visszajelzést.",
+    heroCta: "Állások böngészése",
+    heroLink: "Munkáltató vagyok",
+    demoLabel: "Próbáld ki élőben",
+    demoQuestion: "Hány napot tudsz hetente az irodából dolgozni?",
+    demoOk: "Szuper — a jelentkezésed egyenesen egy valódi emberhez kerül.",
+    demoBlocked:
+      "Ehhez a munkához legalább heti 4 irodai nap kell, ezért rögtön őszintén szólunk ahelyett, hogy várakoztatnánk. Ha mégis belefér, válaszd a 4-et.",
+    principlesTitle: "Egyenes beszédre épül, nem kulcsszóvadászatra.",
+    principles: [
+      [
+        "Valódi emberek nézik át a profilodat",
+        "Nem egy szótár-ellenőrző program dönt rólad. Ha az alapfeltételek rendben vannak, hús-vér ember olvassa el a jelentkezésed.",
+      ],
+      [
+        "Mindent előre látsz, mielőtt jelentkezel",
+        "Látod a bérsávot, a bejárási elvárást és a konkrét feltételeket — nem utólag derül ki, ha valami nem passzol.",
+      ],
+      [
+        "Azonnali, őszinte jelzés eltérésnél",
+        "Ha egy kötelező feltétel nem találkozik, rögtön kulturált visszajelzést kapsz a pontos okkal — nincs hetekig tartó csend.",
+      ],
+      [
+        "Ígért válaszidő minden hirdetésnél",
+        "A munkáltatók vállalják a visszajelzési határidőt, te pedig élőben látod, éppen hol tart a jelentkezésed.",
+      ],
     ],
-    stats: [
-      ["100%", "Válaszarány"],
-      ["3×", "Gyorsabb szűrés"],
-      ["14 nap", "Max. visszajelzési idő"],
-      ["GDPR", "Alapból megfelelő"],
-    ],
-    platformEyebrow: "Platform",
-    platformTitle: "Minden, ami az átlátható toborzáshoz kell",
-    platformSub: "Egy platform, amely átláthatóan, elszámoltathatóan és intelligensen köti össze a jelölteket és a munkáltatókat.",
-    features: [
-      ["Valós idejű státuszkövetés", "A jelöltek azonnal látják az összes lépést: beérkezett, átnézve, interjú, döntés."],
-      ["Garantált visszajelzési határidő", "A munkáltatók vállalják a válaszadási határidőt. Nincs több ghostolás."],
-      ["AI-alapú előszűrés", "Intelligens rangsorolás és összefoglalók, hogy a HR gyorsabban megtalálja a legjobb jelölteket."],
-      ["Automatikus értesítések", "Minden státuszváltozásról azonnali, érthető e-mail megy – mindenki képben marad."],
-      ["Toborzási analitika", "Mérd a felvételi időt, a válaszarányt és a folyamatok állapotát egyetlen irányítópulton."],
-      ["Beépített adatvédelem", "GDPR-kompatibilis infrastruktúra, biztonságos CV-tárolás és részletes jogosultságkezelés."],
-    ],
-    howEyebrow: "Hogyan működik",
-    howTitle: "A jelentkezéstől a válaszig, három lépésben.",
+    howTitle: "Három nyugodt lépés — semmi fekete lyuk.",
     steps: [
-      ["Hozd létre a profilod", "Töltsd fel egyszer az önéletrajzod, és építs olyan profilt, ami kitűnik."],
-      ["Jelentkezz magabiztosan", "Minden hirdetésnél látod a fizetési sávot, a lépéseket és a garantált válaszdátumot."],
-      ["Kövesd valós időben", "Kövesd a folyamat minden lépését, és azonnal értesítünk, ha bármi változik."],
+      [
+        "01",
+        "Töltsd fel a profilod egyszer",
+        "Csatold az önéletrajzod, és írd le egyszerűen, mivel foglalkozol.",
+      ],
+      [
+        "02",
+        "Válaszolj pár egyenes kérdésre",
+        "Rejtett kulcsszószűrés helyett minden pozíciónál néhány konkrét, gyakorlati kérdést kapsz.",
+      ],
+      [
+        "03",
+        "Kövess mindent és kapj választ",
+        "Élőben látod az összes lépést, és azonnal jön az e-mail, amint a csapat továbbmozgatja a jelentkezésed.",
+      ],
     ],
-    empEyebrow: "Munkáltatóknak",
-    empTitle: "Gyorsabb felvétel. Több bizalom. Erősebb márka.",
-    empSub: "Modern ATS, amely az átláthatóságot versenyelőnnyé alakítja – jobb jelölteket vonz és erősíti a munkáltatói márkát.",
-    empList: [
-      "AI által rangsorolt jelöltlisták",
-      "Vizuális toborzási folyamatok az egész csapatnak",
-      "Automatikus, márkahű jelöltkommunikáció",
-      "Analitika a felvételi időről és válaszarányról",
+    empTitle: "Azokkal beszélgess, akik tényleg passzolnak a pozícióhoz.",
+    empSub:
+      "Add meg előre a munkakör konkrét alapfeltételeit. Aki nem tudja vállalni valamelyiket, még beküldés előtt udvarias tájékoztatást kap — így senki sem veszít időt és pénzt.",
+    empBullets: [
+      "Egyedi, munkakörre szabott előszűrő kérdések",
+      "Átlátható vizuális tábla a csapatnak",
+      "Automatikus e-mail értesítés minden egyes lépésről",
+      "Nyilvános megbízhatósági ráta, ami valódi bizalmat ad",
     ],
-    postJob: "Hirdetés feladása",
+    empCta: "Hirdetés feladása",
     empStats: [
-      ["1 240", "Átvilágított jelölt"],
-      ["4,2 nap", "Átlagos idő az első válaszig"],
-      ["+38%", "Ajánlatelfogadási arány"],
-      ["12", "Ország, ahol toboroznak"],
+      ["0", "Kulcsszavas elutasítás"],
+      ["Azonnali", "Őszinte jelzés eltérésnél"],
+      ["100%", "Alapfeltételeknek megfelelő jelölt"],
+      ["Emberi", "Döntés minden beérkezőnél"],
     ],
-    faqTitle: "Gyakran ismételt kérdések",
+    faqTitle: "Amire a legtöbben kíváncsiak",
     faqs: [
-      ["Ingyenes a ClearJob a jelölteknek?", "Igen. A profil létrehozása, a jelentkezés és a követés teljesen és örökre ingyenes."],
-      ["Hogyan működik a visszajelzési garancia?", "Minden hirdetéshez tartozik egy válaszadási határidő. A munkáltató felel azért, hogy addig minden jelölt státuszát frissítse."],
-      ["Használhatjuk a ClearJob-ot cégünk ATS rendszereként?", "Természetesen. A ClearJob teljes értékű ATS: folyamatok, AI-szűrés és automatikus jelöltkommunikáció."],
-      ["Hol tárolják az adataimat?", "Minden adat biztonságos, EU-s szervereken, a GDPR szerint kezelve."],
+      [
+        "Ingyenes a ClearJob álláskeresőknek?",
+        "Igen. A profil létrehozása, a jelentkezés és a követés teljesen és örökre ingyenes.",
+      ],
+      [
+        "Miért nincs kulcsszavas AI CV-pontozás?",
+        "A kulcsszószűrők rengeteg jó jelöltet dobnak ki csak azért, mert máshogy fogalmaztak. Szerintünk néhány egyenes kérdés sokkal igazságosabb és gyorsabb mindenkinek.",
+      ],
+      [
+        "Használhatjuk a teljes toborzási folyamatunkra?",
+        "Igen. Az egyedi kérdések mellett itt van a vizuális jelölttábla, az interjú-időpontfoglaló és az automatikus e-mail küldés is.",
+      ],
+      [
+        "Hol tárolják az adataimat?",
+        "Minden adat biztonságos, EU-s szervereken fut, a GDPR előírásai szerint kezelve.",
+      ],
     ],
-    ctaTitle: "Készen állsz a válasz nélküli jelentkezések nélküli toborzásra?",
-    ctaSub: "Csatlakozz a jelöltekhez és cégekhez, akik egy átláthatóbb munkaerőpiacot építenek.",
-    ctaPrimary: "Ingyenes regisztráció",
-    ctaSecondary: "Kapcsolat az értékesítéssel",
-    tagline: "Transzparens állásportál és AI-alapú ATS.",
-    footer: [
-      ["Termék", ["Funkciók", "Árak", "Munkáltatóknak", "Újdonságok"]],
-      ["Cég", ["Rólunk", "Karrier", "Blog", "Kapcsolat"]],
-      ["Jogi", ["Adatvédelem", "ÁSZF", "GDPR", "Sütik"]],
-    ],
-    rights: "Minden jog fenntartva.",
+    ctaTitle: "Készen állsz egy őszintébb, emberibb álláskeresésre?",
+    ctaSub: "Jelölteknek örökre ingyenes.",
+    ctaCta: "Ingyenes regisztráció",
+    tagline: "Őszinte toborzás, konkrét válaszokra építve.",
   },
 } as const;
-
-const featureIcons = [Clock, ShieldCheck, Sparkles, Bell, BarChart3, Lock];
-const empStatIcons = [Users, Clock, BarChart3, Globe2];
-const mockMeta = [
-  ["bg-green-50 text-status-confirmed", 75],
-  ["bg-amber-50 text-status-review", 50],
-  ["bg-slate-100 text-status-closed", 25],
-  ["bg-green-50 text-status-confirmed", 100],
-] as const;
-
-function Logo() {
-  return (
-    <div className="flex items-center gap-2.5 font-display text-lg font-bold tracking-tight">
-      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-sage-dark text-white">
-        <Briefcase size={16} />
-      </span>
-      ClearJob
-    </div>
-  );
-}
 
 export default function Landing({ onEnter }: Props) {
   const { lang } = useLang();
   const t = T[lang];
+  const [demoDays, setDemoDays] = useState<number>(4);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [mobileNav, setMobileNav] = useState(false);
 
   return (
-    <div className="min-h-screen bg-white text-sage-dark antialiased">
-      {/* Nav */}
-      <header className="sticky top-0 z-40 border-b border-sage-border/70 bg-white/80 backdrop-blur-lg">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-6">
-          <Logo />
-          <nav className="hidden items-center gap-8 text-sm text-sage-dark/70 md:flex">
-            {t.nav.map(([l, h]) => (
-              <a key={h} href={h} className="transition hover:text-sage-dark">
-                {l}
+    <div className="landing-human min-h-screen bg-paper text-ink antialiased">
+      {/* Header — bright, warm, borderless */}
+      <header className="sticky top-0 z-40 bg-paper/90 backdrop-blur-md">
+        <div className="mx-auto flex h-20 max-w-6xl items-center justify-between px-6">
+          <a href="#" className="inline-flex items-center">
+            <ClearJobLogo size="md" />
+          </a>
+
+          <nav className="hidden items-center gap-9 text-sm font-medium text-ink/70 md:flex">
+            {t.nav.map(([label, href]) => (
+              <a key={href} href={href} className="transition hover:text-ink">
+                {label}
               </a>
             ))}
           </nav>
-          <div className="hidden items-center gap-4 md:flex">
-            <LangSwitcher />
-            <button onClick={onEnter} className="text-sm font-medium text-sage-dark/80 hover:text-sage-dark">
+
+          <div className="hidden items-center gap-6 md:flex">
+            <LangSwitcher minimal />
+            <button
+              type="button"
+              onClick={onEnter}
+              className="cursor-pointer text-sm font-medium text-ink/75 transition hover:text-ink"
+            >
               {t.signIn}
             </button>
             <button
+              type="button"
               onClick={onEnter}
-              className="rounded-lg bg-sage-dark px-4 py-2 text-sm font-semibold text-white transition hover:bg-sage-mid"
+              className="cursor-pointer rounded-full bg-trust px-5 py-2.5 text-sm font-medium text-white transition hover:bg-trust-hover"
             >
               {t.getStarted}
             </button>
           </div>
-          <div className="flex items-center gap-3 md:hidden">
-            <LangSwitcher />
-            <button onClick={() => setMobileNav(!mobileNav)} aria-label="Menu">
-              {mobileNav ? <X /> : <Menu />}
+
+          <div className="flex items-center gap-4 md:hidden">
+            <LangSwitcher minimal />
+            <button
+              type="button"
+              onClick={() => setMobileNav((v) => !v)}
+              aria-label="Menu"
+              className="cursor-pointer p-1 text-ink"
+            >
+              {mobileNav ? <X size={22} /> : <Menu size={22} />}
             </button>
           </div>
         </div>
+
         {mobileNav && (
-          <div className="border-t border-sage-border bg-white px-6 py-4 md:hidden">
-            {t.nav.map(([l, h]) => (
-              <a key={h} href={h} onClick={() => setMobileNav(false)} className="block py-2 text-sage-dark/80">
-                {l}
-              </a>
-            ))}
-            <button onClick={onEnter} className="mt-3 w-full rounded-lg bg-sage-dark py-2.5 font-semibold text-white">
+          <div className="bg-paper px-6 pb-6 pt-2 md:hidden">
+            <div className="space-y-3">
+              {t.nav.map(([label, href]) => (
+                <a
+                  key={href}
+                  href={href}
+                  onClick={() => setMobileNav(false)}
+                  className="block py-1.5 text-base font-medium text-ink/80"
+                >
+                  {label}
+                </a>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={onEnter}
+              className="mt-5 w-full cursor-pointer rounded-full bg-trust py-3 text-sm font-medium text-white"
+            >
               {t.getStarted}
             </button>
           </div>
         )}
       </header>
 
-      {/* Hero */}
-      <section className="relative overflow-hidden">
-        <div
-          className="pointer-events-none absolute inset-0 opacity-[0.35]"
-          style={{
-            backgroundImage:
-              "linear-gradient(#DCE7E2 1px, transparent 1px), linear-gradient(90deg, #DCE7E2 1px, transparent 1px)",
-            backgroundSize: "48px 48px",
-            maskImage: "radial-gradient(ellipse at top, black 30%, transparent 75%)",
-            WebkitMaskImage: "radial-gradient(ellipse at top, black 30%, transparent 75%)",
-          }}
-        />
-        <div className="relative mx-auto max-w-7xl px-6 pt-20 pb-16 text-center md:pt-28">
-          <a
-            href="#product"
-            className="inline-flex items-center gap-2 rounded-full border border-sage-border bg-white px-3 py-1 text-xs font-medium text-sage-dark/80 shadow-sm"
-          >
-            <span className="rounded-full bg-sage-mint px-2 py-0.5 font-semibold text-sage-dark">{t.badgeNew}</span>
-            {t.badge}
-            <ArrowRight size={12} />
-          </a>
-          <h1 className="mx-auto mt-8 max-w-4xl text-5xl font-extrabold leading-[1.05] tracking-tight md:text-7xl">
-            {t.h1a}
-            <br />
-            <span className="bg-gradient-to-r from-sage-mid to-sage-dark bg-clip-text text-transparent">{t.h1b}</span>
+      {/* Hero — bright, asymmetric, interactive */}
+      <section className="mx-auto grid max-w-6xl items-center gap-12 px-6 pt-12 pb-24 md:grid-cols-12 md:gap-14 md:pt-20 md:pb-32">
+        <div className="md:col-span-6">
+          <h1 className="text-4xl font-semibold leading-[1.08] tracking-[-0.025em] text-ink sm:text-5xl lg:text-[3.5rem]">
+            {t.heroTitle}
           </h1>
-          <p className="mx-auto mt-6 max-w-2xl text-lg text-sage-dark/65 md:text-xl">{t.sub}</p>
-          <div className="mt-10 flex flex-col justify-center gap-3 sm:flex-row">
+          <p className="mt-6 max-w-lg text-lg leading-relaxed text-ink/70">{t.heroSub}</p>
+          <div className="mt-9 flex flex-wrap items-center gap-6">
             <button
+              type="button"
               onClick={onEnter}
-              className="inline-flex items-center justify-center gap-2 rounded-lg bg-sage-dark px-6 py-3.5 font-semibold text-white shadow-lg shadow-sage-dark/20 transition hover:bg-sage-mid"
+              className="cursor-pointer rounded-full bg-trust px-7 py-3.5 text-sm font-medium text-white transition hover:bg-trust-hover"
             >
-              {t.ctaCandidate} <ArrowRight size={18} />
+              {t.heroCta}
             </button>
             <a
               href="#employers"
-              className="inline-flex items-center justify-center gap-2 rounded-lg border border-sage-border bg-white px-6 py-3.5 font-semibold transition hover:border-sage-mid"
+              className="text-sm font-medium text-trust underline-offset-4 transition hover:text-trust-hover hover:underline"
             >
-              {t.ctaEmployer}
+              {t.heroLink}
             </a>
           </div>
-          <p className="mt-4 text-sm text-sage-dark/50">{t.note}</p>
+        </div>
 
-          {/* Product mockup */}
-          <div id="product" className="relative mx-auto mt-20 max-w-5xl scroll-mt-24">
-            <div className="absolute -inset-x-10 -top-10 -bottom-10 rounded-[2rem] bg-gradient-to-b from-sage-mint/70 to-transparent blur-3xl" />
-            <div className="relative overflow-hidden rounded-2xl border border-sage-border bg-white text-left shadow-2xl shadow-sage-dark/10">
-              <div className="flex items-center gap-2 border-b border-sage-border bg-sage-bg px-4 py-3">
-                <span className="h-3 w-3 rounded-full bg-[#FF5F57]" />
-                <span className="h-3 w-3 rounded-full bg-[#FEBC2E]" />
-                <span className="h-3 w-3 rounded-full bg-[#28C840]" />
-                <span className="ml-4 rounded-md bg-white px-3 py-1 text-xs text-sage-dark/50">
-                  app.clearjob.io/applications
-                </span>
+        {/* Interactive borderless screening preview */}
+        <div className="md:col-span-6">
+          <div className="rounded-3xl bg-mist p-8 sm:p-10">
+            <p className="text-sm font-medium text-ink/55">{t.demoLabel}</p>
+            <h2 className="mt-2.5 text-xl font-semibold leading-snug text-ink sm:text-2xl">
+              {t.demoQuestion}
+            </h2>
+            <div className="mt-7 grid grid-cols-4 gap-3">
+              {[2, 3, 4, 5].map((days) => {
+                const selected = demoDays === days;
+                return (
+                  <button
+                    key={days}
+                    type="button"
+                    onClick={() => setDemoDays(days)}
+                    className={`cursor-pointer rounded-full py-3.5 text-base font-medium transition ${
+                      selected
+                        ? "bg-trust text-white"
+                        : "bg-white text-ink hover:bg-white/80"
+                    }`}
+                  >
+                    {days}
+                  </button>
+                );
+              })}
+            </div>
+            <p
+              className={`mt-6 text-sm leading-relaxed transition ${
+                demoDays >= 4 ? "font-medium text-trust" : "font-medium text-warm"
+              }`}
+            >
+              {demoDays >= 4 ? t.demoOk : t.demoBlocked}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Philosophy / Principles — soft sand band, zero borders */}
+      <section className="bg-sand py-24">
+        <div className="mx-auto max-w-6xl px-6">
+          <h2 className="max-w-2xl text-3xl font-semibold tracking-[-0.02em] text-ink sm:text-4xl">
+            {t.principlesTitle}
+          </h2>
+          <div className="mt-14 grid gap-x-14 gap-y-12 md:grid-cols-2">
+            {t.principles.map(([title, body]) => (
+              <div key={title}>
+                <h3 className="text-lg font-semibold text-ink">{title}</h3>
+                <p className="mt-2.5 max-w-md text-base leading-relaxed text-ink/70">{body}</p>
               </div>
-              <div className="grid md:grid-cols-[220px_1fr]">
-                <aside className="hidden border-r border-sage-border p-4 text-sm md:block">
-                  {t.mockNav.map((i, idx) => (
-                    <div
-                      key={i}
-                      className={`mb-1 rounded-md px-3 py-2 ${idx === 1 ? "bg-sage-mint font-semibold" : "text-sage-dark/60"}`}
-                    >
-                      {i}
-                    </div>
-                  ))}
-                </aside>
-                <div className="p-6">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-display text-lg font-bold">{t.mockTitle}</h3>
-                    <span className="text-xs text-sage-dark/50">{t.mockActive}</span>
-                  </div>
-                  <div className="mt-4 divide-y divide-sage-border rounded-xl border border-sage-border">
-                    {t.mockRows.map(([title, co, status], i) => (
-                      <div key={title} className="flex items-center gap-4 p-4">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-sage-bg font-display font-bold">
-                          {co[0]}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate font-semibold">{title}</p>
-                          <p className="truncate text-sm text-sage-dark/55">{co}</p>
-                        </div>
-                        <div className="hidden w-32 sm:block">
-                          <div className="h-1.5 rounded-full bg-sage-border">
-                            <div className="h-1.5 rounded-full bg-sage-mid" style={{ width: `${mockMeta[i][1]}%` }} />
-                          </div>
-                        </div>
-                        <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${mockMeta[i][0]}`}>{status}</span>
-                      </div>
-                    ))}
-                  </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* How it works — light mist band, warm terracotta step numbers */}
+      <section id="how" className="scroll-mt-16 bg-mist py-24 text-ink">
+        <div className="mx-auto max-w-6xl px-6">
+          <h2 className="max-w-2xl text-3xl font-semibold tracking-[-0.02em] sm:text-4xl">
+            {t.howTitle}
+          </h2>
+          <div className="mt-14 grid gap-12 md:grid-cols-3">
+            {t.steps.map(([num, title, body]) => (
+              <div key={num}>
+                <span className="text-sm font-semibold text-warm">{num}</span>
+                <h3 className="mt-3 text-xl font-semibold text-ink">{title}</h3>
+                <p className="mt-2.5 text-base leading-relaxed text-ink/70">{body}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* For companies — paper band, tonal borderless blocks */}
+      <section id="employers" className="scroll-mt-16 bg-paper py-24">
+        <div className="mx-auto grid max-w-6xl items-center gap-14 px-6 lg:grid-cols-12">
+          <div className="lg:col-span-6">
+            <h2 className="text-3xl font-semibold tracking-[-0.02em] text-ink sm:text-4xl">
+              {t.empTitle}
+            </h2>
+            <p className="mt-5 text-lg leading-relaxed text-ink/70">{t.empSub}</p>
+            <ul className="mt-8 space-y-3.5 text-base text-ink/80">
+              {t.empBullets.map((item) => (
+                <li key={item} className="flex items-start gap-3">
+                  <span className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-warm" />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              onClick={onEnter}
+              className="mt-9 cursor-pointer rounded-full bg-trust px-7 py-3.5 text-sm font-medium text-white transition hover:bg-trust-hover"
+            >
+              {t.empCta}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4 lg:col-span-6">
+            {t.empStats.map(([val, label], i) => (
+              <div
+                key={label}
+                className={`rounded-3xl p-7 ${
+                  i === 0 || i === 3 ? "bg-sand" : "bg-mist"
+                }`}
+              >
+                <p className="text-3xl font-semibold tracking-tight text-trust sm:text-4xl">
+                  {val}
+                </p>
+                <p className="mt-2 text-sm leading-snug text-ink/70">{label}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* FAQ — sand band, soft borderless surfaces */}
+      <section id="faq" className="scroll-mt-16 bg-sand py-24">
+        <div className="mx-auto max-w-3xl px-6">
+          <h2 className="text-3xl font-semibold tracking-[-0.02em] text-ink sm:text-4xl">
+            {t.faqTitle}
+          </h2>
+          <div className="mt-10 space-y-3">
+            {t.faqs.map(([q, a], i) => {
+              const isOpen = openFaq === i;
+              return (
+                <div key={q} className="rounded-2xl bg-paper/80 transition hover:bg-paper">
+                  <button
+                    type="button"
+                    onClick={() => setOpenFaq(isOpen ? null : i)}
+                    className="flex w-full cursor-pointer items-center justify-between gap-4 px-6 py-5 text-left text-base font-semibold text-ink"
+                  >
+                    <span>{q}</span>
+                    <ChevronDown
+                      size={18}
+                      className={`shrink-0 text-ink/55 transition ${isOpen ? "rotate-180" : ""}`}
+                    />
+                  </button>
+                  {isOpen && (
+                    <p className="px-6 pb-5 text-sm leading-relaxed text-ink/70">{a}</p>
+                  )}
                 </div>
-              </div>
-            </div>
+              );
+            })}
           </div>
         </div>
       </section>
 
-      {/* Stats */}
-      <section className="border-y border-sage-border bg-sage-bg">
-        <div className="mx-auto grid max-w-7xl grid-cols-2 gap-8 px-6 py-14 text-center md:grid-cols-4">
-          {t.stats.map(([v, l]) => (
-            <div key={l}>
-              <p className="font-display text-3xl font-extrabold md:text-4xl">{v}</p>
-              <p className="mt-1 text-sm text-sage-dark/60">{l}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Features */}
-      <section className="mx-auto max-w-7xl px-6 py-28">
-        <div className="mx-auto max-w-2xl text-center">
-          <p className="text-sm font-semibold uppercase tracking-widest text-sage-mid">{t.platformEyebrow}</p>
-          <h2 className="mt-3 text-4xl font-extrabold tracking-tight md:text-5xl">{t.platformTitle}</h2>
-          <p className="mt-4 text-lg text-sage-dark/65">{t.platformSub}</p>
-        </div>
-        <div className="mt-16 grid gap-px overflow-hidden rounded-2xl border border-sage-border bg-sage-border sm:grid-cols-2 lg:grid-cols-3">
-          {t.features.map(([title, text], i) => {
-            const Icon = featureIcons[i];
-            return (
-              <div key={title} className="bg-white p-8 transition hover:bg-sage-bg">
-                <Icon size={22} className="text-sage-mid" />
-                <h3 className="mt-5 font-display text-lg font-bold">{title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-sage-dark/65">{text}</p>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* How it works */}
-      <section id="how" className="scroll-mt-16 bg-sage-dark py-28 text-white">
-        <div className="mx-auto max-w-7xl px-6">
-          <div className="max-w-2xl">
-            <p className="text-sm font-semibold uppercase tracking-widest text-sage-mint">{t.howEyebrow}</p>
-            <h2 className="mt-3 text-4xl font-extrabold tracking-tight md:text-5xl">{t.howTitle}</h2>
-          </div>
-          <div className="mt-16 grid gap-10 md:grid-cols-3">
-            {t.steps.map(([title, d], i) => (
-              <div key={title} className="border-t border-white/15 pt-6">
-                <span className="font-display text-sm font-bold text-sage-mint">0{i + 1}</span>
-                <h3 className="mt-3 text-xl font-bold">{title}</h3>
-                <p className="mt-2 text-white/65">{d}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Employers */}
-      <section id="employers" className="mx-auto grid max-w-7xl scroll-mt-16 items-center gap-16 px-6 py-28 lg:grid-cols-2">
-        <div>
-          <p className="text-sm font-semibold uppercase tracking-widest text-sage-mid">{t.empEyebrow}</p>
-          <h2 className="mt-3 text-4xl font-extrabold tracking-tight md:text-5xl">{t.empTitle}</h2>
-          <p className="mt-5 text-lg text-sage-dark/65">{t.empSub}</p>
-          <ul className="mt-8 space-y-4">
-            {t.empList.map((item) => (
-              <li key={item} className="flex items-start gap-3">
-                <span className="mt-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-sage-mint">
-                  <Check size={13} />
-                </span>
-                {item}
-              </li>
-            ))}
-          </ul>
+      {/* Final CTA — light, calm, welcoming */}
+      <section className="bg-mist py-24 text-center text-ink">
+        <div className="mx-auto max-w-2xl px-6">
+          <h2 className="text-3xl font-semibold tracking-[-0.02em] sm:text-4xl">
+            {t.ctaTitle}
+          </h2>
+          <p className="mt-3 text-base text-ink/65">{t.ctaSub}</p>
           <button
+            type="button"
             onClick={onEnter}
-            className="mt-10 inline-flex items-center gap-2 rounded-lg bg-sage-dark px-6 py-3.5 font-semibold text-white transition hover:bg-sage-mid"
+            className="mt-8 cursor-pointer rounded-full bg-trust px-8 py-3.5 text-sm font-medium text-white transition hover:bg-trust-hover"
           >
-            {t.postJob} <ArrowRight size={18} />
+            {t.ctaCta}
           </button>
         </div>
-        <div className="grid grid-cols-2 gap-4">
-          {t.empStats.map(([v, l], i) => {
-            const I = empStatIcons[i];
-            return (
-              <div key={l} className="rounded-2xl border border-sage-border bg-sage-bg p-6">
-                <I size={20} className="text-sage-mid" />
-                <p className="mt-6 font-display text-3xl font-extrabold">{v}</p>
-                <p className="mt-1 text-sm text-sage-dark/60">{l}</p>
-              </div>
-            );
-          })}
-        </div>
       </section>
 
-      {/* FAQ */}
-      <section id="faq" className="scroll-mt-16 border-t border-sage-border py-28">
-        <div className="mx-auto max-w-3xl px-6">
-          <h2 className="text-center text-4xl font-extrabold tracking-tight md:text-5xl">{t.faqTitle}</h2>
-          <div className="mt-12 divide-y divide-sage-border border-y border-sage-border">
-            {t.faqs.map(([q, a], i) => (
-              <div key={q}>
-                <button
-                  onClick={() => setOpenFaq(openFaq === i ? null : i)}
-                  className="flex w-full items-center justify-between gap-4 py-5 text-left font-semibold"
-                >
-                  {q}
-                  <ChevronDown size={18} className={`shrink-0 transition ${openFaq === i ? "rotate-180" : ""}`} />
-                </button>
-                {openFaq === i && <p className="pb-5 text-sage-dark/65">{a}</p>}
-              </div>
-            ))}
+      {/* Footer — minimal, borderless */}
+      <footer className="bg-paper py-14">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-6 px-6">
+          <div>
+            <ClearJobLogo size="sm" />
+            <p className="mt-2 text-sm text-ink/60">{t.tagline}</p>
           </div>
-        </div>
-      </section>
-
-      {/* CTA */}
-      <section className="px-6 pb-28">
-        <div className="relative mx-auto max-w-7xl overflow-hidden rounded-3xl bg-sage-dark px-8 py-20 text-center text-white">
-          <div className="absolute -top-24 left-1/2 h-72 w-[40rem] -translate-x-1/2 rounded-full bg-sage-mid/40 blur-3xl" />
-          <div className="relative">
-            <h2 className="mx-auto max-w-2xl text-4xl font-extrabold tracking-tight md:text-5xl">{t.ctaTitle}</h2>
-            <p className="mx-auto mt-4 max-w-xl text-lg text-white/70">{t.ctaSub}</p>
-            <div className="mt-10 flex flex-col justify-center gap-3 sm:flex-row">
-              <button
-                onClick={onEnter}
-                className="rounded-lg bg-white px-6 py-3.5 font-semibold text-sage-dark transition hover:bg-sage-mint"
-              >
-                {t.ctaPrimary}
-              </button>
-              <button
-                onClick={onEnter}
-                className="rounded-lg border border-white/25 px-6 py-3.5 font-semibold transition hover:bg-white/10"
-              >
-                {t.ctaSecondary}
-              </button>
-            </div>
+          <div className="flex items-center gap-6">
+            <LangSwitcher minimal />
+            <span className="text-sm text-ink/50">© {new Date().getFullYear()} ClearJob</span>
           </div>
-        </div>
-      </section>
-
-      {/* Footer */}
-      <footer className="border-t border-sage-border">
-        <div className="mx-auto grid max-w-7xl gap-10 px-6 py-16 md:grid-cols-5">
-          <div className="md:col-span-2">
-            <Logo />
-            <p className="mt-4 max-w-xs text-sm text-sage-dark/60">{t.tagline}</p>
-            <LangSwitcher className="mt-6" />
-          </div>
-          {t.footer.map(([h, items]) => (
-            <div key={h}>
-              <p className="text-sm font-semibold">{h}</p>
-              <ul className="mt-4 space-y-2 text-sm text-sage-dark/60">
-                {items.map((i) => (
-                  <li key={i}>
-                    <a href="#" className="hover:text-sage-dark">
-                      {i}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-        <div className="border-t border-sage-border py-6 text-center text-sm text-sage-dark/50">
-          © {new Date().getFullYear()} ClearJob. {t.rights}
         </div>
       </footer>
     </div>

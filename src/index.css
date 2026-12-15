@@ -3,6 +3,16 @@
 @theme {
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-display: "Plus Jakarta Sans", "Inter", sans-serif;
+  --font-human: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  /* Pastel Light Green Landing Palette */
+  --color-paper: #FAFBF9;
+  --color-sand: #F2F5F0;
+  --color-mist: #E3EFE6;
+  --color-trust: #559477;
+  --color-trust-hover: #467F65;
+  --color-warm: #D88A65;
+  --color-ink: #24332C;
 
   /* Sage Green Concept Palette */
   --color-sage-bg: #F3F6F4;
@@ -26,5 +36,13 @@ body {
 
 h1, h2, h3, h4, .font-display {
   font-family: var(--font-display);
+}
+
+.landing-human,
+.landing-human h1,
+.landing-human h2,
+.landing-human h3,
+.landing-human h4 {
+  font-family: var(--font-human);
 }
 

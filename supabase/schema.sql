@@ -63,6 +63,7 @@ create table if not exists public.jobs (
   benefits text[] default '{}',
   available_slots text[] default '{}',
   package_tier text,
+  screening_questions jsonb default '[]',
   created_at timestamptz default now()
 );
 
@@ -82,6 +83,7 @@ create table if not exists public.applications (
   no_show_reported_by text check (no_show_reported_by in ('candidate','employer')),
   no_show_reason text,
   candidate_internal_warning text,
+  screening_answers jsonb default '[]',
   timeline jsonb default '[]',
   applied_at timestamptz default now(),
   updated_at timestamptz default now(),
@@ -143,3 +145,14 @@ create policy "cv_owner_write" on storage.objects for insert
   with check (bucket_id = 'cvs' and (storage.foldername(name))[1] = auth.uid()::text);
 create policy "cv_owner_read" on storage.objects for select
   using (bucket_id = 'cvs' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy "cv_employer_read" on storage.objects for select
+  using (
+    bucket_id = 'cvs'
+    and exists (
+      select 1
+      from public.applications a
+      join public.jobs j on j.id = a.job_id
+      where j.employer_id = auth.uid()
+        and (storage.foldername(name))[1] = a.candidate_id::text
+    )
+  );

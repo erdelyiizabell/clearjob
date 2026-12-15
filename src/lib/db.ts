@@ -73,6 +73,7 @@ export function rowToJob(r: Row): JobPosting {
     benefits: r.benefits ?? [],
     availableSlots: r.available_slots ?? [],
     packageTier: r.package_tier ?? undefined,
+    screeningQuestions: Array.isArray(r.screening_questions) ? r.screening_questions : [],
   };
 }
 
@@ -94,12 +95,13 @@ export function jobToRow(j: Partial<JobPosting>): Row {
   if (j.benefits !== undefined) r.benefits = j.benefits;
   if (j.availableSlots !== undefined) r.available_slots = j.availableSlots;
   if (j.packageTier !== undefined) r.package_tier = j.packageTier;
+  if (j.screeningQuestions !== undefined) r.screening_questions = j.screeningQuestions;
   return r;
 }
 
 // ---------- APPLICATIONS ----------
 export const APP_SELECT =
-  "*, candidate:profiles!applications_candidate_id_fkey(name, title, email, phone, location, experience_years, skills, bio)";
+  "*, candidate:profiles!applications_candidate_id_fkey(name, title, email, phone, location, experience_years, skills, bio, cv_path)";
 
 export function rowToApp(r: Row): ApplicationItem {
   const c = r.candidate ?? {};
@@ -127,6 +129,8 @@ export function rowToApp(r: Row): ApplicationItem {
     noShowReportedBy: r.no_show_reported_by ?? undefined,
     noShowReason: r.no_show_reason ?? undefined,
     candidateInternalWarning: r.candidate_internal_warning ?? undefined,
+    candidateCvPath: c.cv_path ?? undefined,
+    screeningAnswers: Array.isArray(r.screening_answers) ? r.screening_answers : [],
     timeline: Array.isArray(r.timeline) ? r.timeline : [],
   };
 }
@@ -144,6 +148,7 @@ export function appToRow(a: Partial<ApplicationItem>): Row {
   if (a.noShowReason !== undefined) r.no_show_reason = a.noShowReason;
   if (a.candidateInternalWarning !== undefined)
     r.candidate_internal_warning = a.candidateInternalWarning;
+  if (a.screeningAnswers !== undefined) r.screening_answers = a.screeningAnswers;
   if (a.timeline !== undefined) r.timeline = a.timeline;
   return r;
 }
@@ -278,6 +283,15 @@ export async function uploadCv(uid: string, file: File): Promise<string | null> 
   }
   await supabase.from("profiles").update({ cv_path: path }).eq("id", uid);
   return path;
+}
+
+export async function getCvSignedUrl(cvPath: string): Promise<string | null> {
+  const { data, error } = await supabase.storage.from("cvs").createSignedUrl(cvPath, 300);
+  if (error) {
+    console.error(error);
+    return null;
+  }
+  return data?.signedUrl ?? null;
 }
 
 export function translateAuthError(msg: string, lang: "en" | "hu" = "hu"): string {
