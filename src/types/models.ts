@@ -199,6 +199,11 @@ export interface NotificationLog {
   type: "status_change" | "interview" | "no_show" | "position_filled" | "new_application" | "screening_rejected";
 }
 
+export type EnterIntent =
+  | { action: "jobs" }
+  | { action: "login"; role?: "candidate" | "employer" }
+  | { action: "register"; role?: "candidate" | "employer"; packageTier?: string };
+
 export interface CandidateProfile {
   id: string;
   name: string;

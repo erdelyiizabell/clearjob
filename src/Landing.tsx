@@ -12,8 +12,9 @@ import {
 } from "lucide-react";
 import ClearJobLogo from "./components/ClearJobLogo";
 import { LangSwitcher, useLang } from "./i18n";
+import type { EnterIntent } from "./types/models";
 
-type Props = { onEnter: () => void };
+type Props = { onEnter: (intent: EnterIntent) => void };
 
 const T = {
   en: {
@@ -165,6 +166,7 @@ const T = {
     freeNote: "Always 100% free for candidates",
     packages: [
       {
+        tier: "Start Transzparens (29 900 Ft)",
         name: "Start Transparent",
         price: "29 900 Ft",
         unit: "/ job posting · 30 days",
@@ -178,6 +180,7 @@ const T = {
         ],
       },
       {
+        tier: "Pro Transparent ATS (59 900 Ft)",
         name: "Pro Transparent ATS",
         price: "59 900 Ft",
         unit: "/ job posting · 45 days",
@@ -191,6 +194,7 @@ const T = {
         ],
       },
       {
+        tier: "Enterprise (119 000 Ft)",
         name: "Enterprise Unlimited",
         price: "119 000 Ft",
         unit: "/ month · up to 5 active roles",
@@ -230,7 +234,8 @@ const T = {
     ],
     ctaTitle: "Ready for hiring built on clarity instead of guesswork?",
     ctaSub: "Free for candidates, always. Set up your profile or post a role in minutes.",
-    ctaCta: "Enter ClearJob",
+    ctaCandidate: "Sign up as a candidate",
+    ctaEmployer: "Sign up as an employer",
     tagline: "Honest hiring built on real answers.",
   },
   hu: {
@@ -382,6 +387,7 @@ const T = {
     freeNote: "Álláskeresőknek örökre ingyenes",
     packages: [
       {
+        tier: "Start Transzparens (29 900 Ft)",
         name: "Start Transzparens",
         price: "29 900 Ft",
         unit: "/ álláshirdetés · 30 nap",
@@ -395,6 +401,7 @@ const T = {
         ],
       },
       {
+        tier: "Pro Transparent ATS (59 900 Ft)",
         name: "Pro Transparent ATS",
         price: "59 900 Ft",
         unit: "/ álláshirdetés · 45 nap",
@@ -408,6 +415,7 @@ const T = {
         ],
       },
       {
+        tier: "Enterprise (119 000 Ft)",
         name: "Enterprise Korlátlan",
         price: "119 000 Ft",
         unit: "/ hó · akár 5 aktív hirdetés",
@@ -447,7 +455,8 @@ const T = {
     ],
     ctaTitle: "Készen állsz egy tisztább, emberibb álláskeresésre?",
     ctaSub: "Álláskeresőknek örökre ingyenes. Profil vagy hirdetés pár perc alatt.",
-    ctaCta: "Belépés a ClearJobra",
+    ctaCandidate: "Álláskeresői regisztráció",
+    ctaEmployer: "Munkáltatói regisztráció",
     tagline: "Őszinte toborzás, konkrét válaszokra építve.",
   },
 } as const;
@@ -485,14 +494,14 @@ export default function Landing({ onEnter }: Props) {
             <LangSwitcher minimal />
             <button
               type="button"
-              onClick={onEnter}
+              onClick={() => onEnter({ action: "login" })}
               className="cursor-pointer text-sm font-medium text-ink/75 transition hover:text-ink"
             >
               {t.signIn}
             </button>
             <button
               type="button"
-              onClick={onEnter}
+              onClick={() => onEnter({ action: "register", role: "candidate" })}
               className="cursor-pointer rounded-full bg-trust px-5 py-2.5 text-sm font-medium text-white transition hover:bg-trust-hover"
             >
               {t.getStarted}
@@ -528,7 +537,7 @@ export default function Landing({ onEnter }: Props) {
             </div>
             <button
               type="button"
-              onClick={onEnter}
+              onClick={() => onEnter({ action: "register", role: "candidate" })}
               className="mt-5 w-full cursor-pointer rounded-full bg-trust py-3 text-sm font-medium text-white"
             >
               {t.getStarted}
@@ -555,18 +564,19 @@ export default function Landing({ onEnter }: Props) {
             <div className="mt-9 flex flex-wrap items-center gap-4">
               <button
                 type="button"
-                onClick={onEnter}
+                onClick={() => onEnter({ action: "jobs" })}
                 className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-trust px-7 py-3.5 text-sm font-medium text-white transition hover:bg-trust-hover"
               >
                 <span>{t.heroCta}</span>
                 <ArrowRight size={16} />
               </button>
-              <a
-                href="#employers"
-                className="rounded-full bg-sand px-6 py-3.5 text-sm font-medium text-ink transition hover:bg-mist"
+              <button
+                type="button"
+                onClick={() => onEnter({ action: "register", role: "employer" })}
+                className="cursor-pointer rounded-full bg-sand px-6 py-3.5 text-sm font-medium text-ink transition hover:bg-mist"
               >
                 {t.heroLink}
-              </a>
+              </button>
             </div>
             <p className="mt-7 text-xs font-medium tracking-wide text-ink/55">{t.heroTrust}</p>
           </div>
@@ -809,7 +819,13 @@ export default function Landing({ onEnter }: Props) {
 
                 <button
                   type="button"
-                  onClick={onEnter}
+                  onClick={() =>
+                    onEnter({
+                      action: "register",
+                      role: "employer",
+                      packageTier: pkg.tier,
+                    })
+                  }
                   className={`mt-8 w-full cursor-pointer rounded-full py-3.5 text-sm font-medium transition ${
                     pkg.featured
                       ? "bg-trust text-white hover:bg-trust-hover"
@@ -863,14 +879,23 @@ export default function Landing({ onEnter }: Props) {
             {t.ctaTitle}
           </h2>
           <p className="mt-3 text-base text-ink/70">{t.ctaSub}</p>
-          <button
-            type="button"
-            onClick={onEnter}
-            className="mt-8 inline-flex cursor-pointer items-center gap-2 rounded-full bg-trust px-8 py-3.5 text-sm font-medium text-white transition hover:bg-trust-hover"
-          >
-            <span>{t.ctaCta}</span>
-            <ArrowRight size={16} />
-          </button>
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
+            <button
+              type="button"
+              onClick={() => onEnter({ action: "register", role: "candidate" })}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-trust px-7 py-3.5 text-sm font-medium text-white transition hover:bg-trust-hover"
+            >
+              <span>{t.ctaCandidate}</span>
+              <ArrowRight size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={() => onEnter({ action: "register", role: "employer" })}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-paper px-7 py-3.5 text-sm font-medium text-ink transition hover:bg-white"
+            >
+              <span>{t.ctaEmployer}</span>
+            </button>
+          </div>
         </div>
       </section>
 

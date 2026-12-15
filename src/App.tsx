@@ -34,6 +34,7 @@ import {
   JobPosting,
   NotificationLog,
   getStatusConfig,
+  type EnterIntent,
 } from "./types/models";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
@@ -123,7 +124,12 @@ const KANBAN_ORDER: ApplicationStatus[] = [
   "no_show",
 ];
 
-export default function App() {
+interface AppProps {
+  initialIntent?: EnterIntent | null;
+  onIntentHandled?: () => void;
+}
+
+export default function App({ initialIntent = null, onIntentHandled }: AppProps) {
   const { tr, lang } = useLang();
   const STATUS_CONFIG_L = useMemo(() => getStatusConfig(lang), [lang]);
   const dateLocale = lang === "hu" ? "hu-HU" : "en-GB";
@@ -146,6 +152,7 @@ export default function App() {
   const uid = session?.user.id ?? null;
   const [userRole, setUserRole] = useState<UserRole>("guest");
   const [profileLoaded, setProfileLoaded] = useState(false);
+  const [authReady, setAuthReady] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>("jobs");
   const [jobs, setJobs] = useState<JobPosting[]>([]);
   const [jobsLoading, setJobsLoading] = useState(true);
@@ -287,7 +294,8 @@ export default function App() {
   };
 
   const loadUserData = async (s: Session) => {
-    const u = s.user;
+    try {
+      const u = s.user;
     let p = await fetchProfile(u.id);
     if (!p) {
       showToast(tr({ en: "Your profile could not be found. Please contact customer support.", hu: "A profilod nem található. Kérjük, vedd fel a kapcsolatot az ügyfélszolgálattal." }));
@@ -381,6 +389,9 @@ export default function App() {
       }
       await supabase.auth.updateUser({ data: { welcome_sent: true } });
     }
+    } finally {
+      setAuthReady(true);
+    }
   };
 
   // Variant used during loading (uid state may not be set yet)
@@ -414,6 +425,7 @@ export default function App() {
       if (!s) {
         loadedUidRef.current = null;
         resetUserState();
+        setAuthReady(true);
         return;
       }
       if (loadedUidRef.current === s.user.id) return;
@@ -426,6 +438,54 @@ export default function App() {
     return () => sub.subscription.unsubscribe();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Route direct landing-page intents to the exact registration/login/package view
+  useEffect(() => {
+    if (!authReady || !initialIntent) return;
+    if (initialIntent.action === "jobs") {
+      setActiveTab("jobs");
+    } else if (initialIntent.action === "login") {
+      if (userRole !== "guest") {
+        setActiveTab(userRole);
+      } else {
+        setAuthMode("login");
+        if (initialIntent.role) setAuthSelectedRole(initialIntent.role);
+        setAuthModalOpen(true);
+      }
+    } else if (initialIntent.action === "register") {
+      const role = initialIntent.role ?? "candidate";
+      if (userRole === "employer" && role === "employer") {
+        setActiveTab("employer");
+        if (initialIntent.packageTier) {
+          setEditingJob(null);
+          setJobForm({
+            title: "",
+            company: employerAccount.company,
+            location: "Budapest",
+            workMode: "Hibrid",
+            salaryMinText: "",
+            salaryMaxText: "",
+            salaryCurrency: "Ft",
+            description: "",
+            requirementsText: "",
+            benefitsText: "",
+            packageTier: initialIntent.packageTier,
+            basicCriteria: createDefaultBasicCriteria(),
+            customQuestions: [],
+          });
+          setJobModalOpen(true);
+        }
+      } else if (userRole === "candidate" && role === "candidate") {
+        setActiveTab("candidate");
+      } else {
+        setAuthMode("register");
+        setAuthSelectedRole(role);
+        setAuthModalOpen(true);
+      }
+    }
+    onIntentHandled?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authReady, initialIntent]);
 
   // Jelölt profil automatikus mentése (debounce)
   useEffect(() => {
