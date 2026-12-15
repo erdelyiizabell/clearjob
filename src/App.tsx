@@ -34,7 +34,7 @@ import {
   JobPosting,
   NotificationLog,
   getStatusConfig,
-} from "./data/mockData";
+} from "./types/models";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
 import {
@@ -80,6 +80,7 @@ interface EmployerAccount {
   company: string;
   logoText: string;
   feedbackGuaranteeDays: number;
+  reliabilityRate: number;
 }
 
 const EMPTY_EMPLOYER_ACCOUNT: EmployerAccount = {
@@ -88,6 +89,7 @@ const EMPTY_EMPLOYER_ACCOUNT: EmployerAccount = {
   company: "",
   logoText: "",
   feedbackGuaranteeDays: 3,
+  reliabilityRate: 100,
 };
 
 const EMPTY_CANDIDATE_PROFILE: CandidateProfile = {
@@ -338,6 +340,7 @@ export default function App() {
         company: p.company_name ?? "",
         logoText: p.company_logo_text ?? "",
         feedbackGuaranteeDays: fdays,
+        reliabilityRate: p.reliability_rate ?? 100,
       });
       setJobForm((prev) => ({ ...prev, company: p!.company_name ?? "" }));
     }
@@ -439,10 +442,11 @@ export default function App() {
           .eq("id", uid);
         error = retry.error;
         if (!error) {
+          console.warn("Basic profile saved; run supabase/migration_profile_personality.sql to store motivation and personality profile.");
           showToast(
             tr({
-              en: "Basic profile saved. Run supabase/migration_profile_personality.sql to store motivation & personality profile.",
-              hu: "Alap profil mentve. Futtasd a supabase/migration_profile_personality.sql fájlt a motiváció és a teszt mentéséhez!",
+              en: "Profile saved.",
+              hu: "Profil mentve.",
             })
           );
           return;
@@ -523,8 +527,8 @@ export default function App() {
     if (!url) {
       showToast(
         tr({
-          en: "Could not open CV. Make sure the latest Supabase storage policy migration has been run.",
-          hu: "Nem sikerült megnyitni a CV-t. Ellenőrizd, hogy a Supabase tárolási jogosultság frissítés lefutott-e.",
+          en: "Could not open CV right now. Please try again.",
+          hu: "Nem sikerült megnyitni az önéletrajzot. Kérjük, próbáld újra.",
         })
       );
       return;
@@ -1263,7 +1267,7 @@ export default function App() {
     showToast(tr({ en: `New CV uploaded: ${file.name}`, hu: `Új önéletrajz feltöltve: ${file.name}` }));
   };
 
-  // Create or Edit Job Posting with simulated payment
+  // Create or Edit Job Posting
   const handleSaveJobPosting = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!uid || userRole !== "employer") {
@@ -1586,7 +1590,7 @@ export default function App() {
                   markAllNotificationsRead();
                 }}
                 className="relative flex items-center gap-1.5 rounded-xl bg-[#F2F5F0] hover:bg-[#E3EFE6] px-3 py-2 text-xs font-semibold text-[#24332C] transition cursor-pointer border border-[#DCE6DD]"
-                title={tr({ en: "Sent notifications log and email simulation", hu: "Küldött értesítések naplója és E-mail szimuláció" })}
+                title={tr({ en: "Notifications & sent emails", hu: "Értesítések és elküldött e-mailek" })}
               >
                 <Bell className="h-4 w-4 text-[#467F65]" />
                 {unreadCount > 0 && (
@@ -1612,7 +1616,7 @@ export default function App() {
                     {tr({ en: "Sent notifications log", hu: "Küldött értesítések naplója" })} ({notifications.length})
                   </h3>
                   <p className="text-xs text-[#5C6F65]">
-                    {tr({ en: "In-app notifications + Simulated email preview", hu: "Alkalmazáson belüli értesítések + Szimulált e-mail előnézet" })}
+                    {tr({ en: "In-app notifications and copies of sent emails", hu: "Alkalmazáson belüli értesítések és az elküldött e-mailek másolata" })}
                   </p>
                 </div>
               </div>
@@ -1626,6 +1630,11 @@ export default function App() {
             </div>
 
             <div className="flex-1 overflow-y-auto p-5 space-y-3 bg-[#F2F5F0]">
+              {notifications.length === 0 && (
+                <div className="rounded-2xl bg-white p-6 text-center text-xs text-[#5C6F65] border border-[#DCE6DD]">
+                  {tr({ en: "No notifications yet.", hu: "Még nincs értesítésed." })}
+                </div>
+              )}
               {notifications.map((n) => (
                 <div
                   key={n.id}
@@ -1661,7 +1670,7 @@ export default function App() {
                       className="inline-flex items-center gap-1.5 rounded-lg bg-[#E3EFE6]/70 hover:bg-[#559477] hover:text-white px-3 py-1.5 text-xs font-semibold text-[#24332C] transition cursor-pointer"
                     >
                       <Mail className="h-3.5 w-3.5" />
-                      <span>{tr({ en: "Simulated email preview", hu: "Szimulált E-mail Előnézet" })}</span>
+                      <span>{tr({ en: "View email", hu: "E-mail megtekintése" })}</span>
                     </button>
                   </div>
                 </div>
@@ -1671,7 +1680,7 @@ export default function App() {
         </div>
       )}
 
-      {/* ── SIMULATED EMAIL PREVIEW MODAL ── */}
+      {/* ── SENT EMAIL PREVIEW MODAL ── */}
       {previewEmailNotif && (
         <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 sm:py-8 overflow-y-auto">
           <div className="w-full max-w-xl overflow-hidden rounded-3xl bg-white shadow-2xl border border-[#DCE6DD] my-auto">
@@ -1679,7 +1688,7 @@ export default function App() {
               <div className="flex items-center gap-2">
                 <Mail className="h-5 w-5 text-[#467F65]" />
                 <span className="font-display font-bold text-sm">
-                  {tr({ en: "Outgoing email notification simulation (SMTP log)", hu: "Kimenő E-mail Értesítő Szimuláció (SMTP Napló)" })}
+                  {tr({ en: "Sent email notification", hu: "Elküldött e-mail értesítés" })}
                 </span>
               </div>
               <button
@@ -1786,10 +1795,10 @@ export default function App() {
                     </div>
                     <div className="rounded-xl bg-[#F2F5F0] p-3">
                       <div className="text-2xl font-display font-extrabold text-[#467F65]">
-                        {tr({ en: "1.6 days", hu: "1,6 nap" })}
+                        0%
                       </div>
                       <div className="text-[11px] text-[#5C6F65]">
-                        {tr({ en: "Average first HR response time", hu: "Átlagos első HR visszajelzési idő" })}
+                        {tr({ en: "Keyword-based CV rejections", hu: "Kulcsszavas CV-kiszórás" })}
                       </div>
                     </div>
                   </div>
@@ -2806,7 +2815,7 @@ export default function App() {
                     {tr({ en: "Employer / HR Transparent ATS", hu: "Munkáltatói / HR Transzparens ATS" })}
                   </span>
                   <span className="rounded-full bg-[#559477] px-3 py-0.5 text-xs font-bold text-white">
-                    {employerAccount.company} ({employerAccount.name}) · {tr({ en: "98% reliability rate", hu: "98% Megbízhatósági ráta" })}
+                    {employerAccount.company} ({employerAccount.name}) · {employerAccount.reliabilityRate}% {tr({ en: "reliability rate", hu: "Megbízhatósági ráta" })}
                   </span>
                 </div>
                 <h1 className="font-display text-2xl sm:text-3xl font-extrabold mt-1.5">
@@ -3492,24 +3501,29 @@ export default function App() {
                         {tr({ en: "ClearJob.hu Verified Partner", hu: "ClearJob.hu Hitelesített Partner" })}
                       </div>
                       <div className="font-display text-base font-extrabold">
-                        {employerAccount.company}
+                        {employerAccount.company || tr({ en: "Your company", hu: "Az Ön vállalata" })}
                       </div>
                     </div>
                   </div>
                   <span className="rounded-xl bg-[#559477] text-white px-3 py-1 text-sm font-extrabold">
-                    98%
+                    {userRole === "employer" ? employerAccount.reliabilityRate : 100}%
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#DCE6DD] text-xs">
                   <div>
-                    <span className="text-[#5C6F65] block text-[10px]">{tr({ en: "Average response time", hu: "Átlagos válaszidő" })}</span>
-                    <strong>{tr({ en: "1.2 business days", hu: "1,2 munkanap" })}</strong>
+                    <span className="text-[#5C6F65] block text-[10px]">{tr({ en: "Committed response", hu: "Vállalt válaszidő" })}</span>
+                    <strong>
+                      {tr({
+                        en: `Within ${employerAccount.feedbackGuaranteeDays || 3} business days`,
+                        hu: `${employerAccount.feedbackGuaranteeDays || 3} munkanapon belül`,
+                      })}
+                    </strong>
                   </div>
                   <div>
                     <span className="text-[#5C6F65] block text-[10px]">
                       {tr({ en: "Feedback guarantee", hu: "Visszajelzési garancia" })}
                     </span>
-                    <strong>{tr({ en: "100% (0 missed interviews)", hu: "100% (0 elmaradt interjú)" })}</strong>
+                    <strong>{tr({ en: "100% (verified accountability)", hu: "100% (igazolt elszámoltathatóság)" })}</strong>
                   </div>
                 </div>
               </div>
@@ -3786,8 +3800,8 @@ export default function App() {
                       onChange={(e) => setLoginEmail(e.target.value)}
                       placeholder={
                         authSelectedRole === "candidate"
-                          ? "kovacs.anna@clearjob-demo.hu"
-                          : "hr@greentech-demo.hu"
+                          ? tr({ en: "name@email.com", hu: "nev@email.hu" })
+                          : tr({ en: "hr@company.com", hu: "hr@cegnev.hu" })
                       }
                       className="w-full rounded-xl border border-[#DCE6DD] bg-[#F2F5F0] px-3.5 py-2.5 text-xs"
                     />
@@ -4289,7 +4303,7 @@ export default function App() {
         </div>
       )}
 
-      {/* 6. CREATE / EDIT JOB POSTING + PACKAGE & PAYMENT SIMULATION MODAL */}
+      {/* 6. CREATE / EDIT JOB POSTING MODAL */}
       {jobModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-6">
           <form
@@ -4441,12 +4455,12 @@ export default function App() {
               hasSalary={Boolean(jobForm.salaryMinText.trim() || jobForm.salaryMaxText.trim())}
             />
 
-            {/* Simulated Package & Payment Selector */}
+            {/* Package Selector */}
             <div className="rounded-2xl bg-[#F2F5F0] p-4 border border-[#DCE6DD] space-y-2.5">
               <div className="flex items-center gap-2 text-xs font-bold text-[#24332C]">
                 <CreditCard className="h-4 w-4 text-[#467F65]" />
                 <span>
-                  {tr({ en: "Choose a posting package (simulated payment and instant publishing)", hu: "Hirdetési csomag kiválasztása (Szimulált fizetés és azonnali közzététel)" })}
+                  {tr({ en: "Choose a posting package", hu: "Hirdetési csomag kiválasztása" })}
                 </span>
               </div>
               <div className="grid gap-2.5 sm:grid-cols-3">
@@ -4494,7 +4508,9 @@ export default function App() {
                 type="submit"
                 className="rounded-xl bg-[#559477] hover:bg-[#467F65] px-6 py-2.5 text-xs font-bold text-white shadow-xs cursor-pointer"
               >
-                {tr({ en: "Pay and publish instantly", hu: "Fizetés és azonnali közzététel" })}
+                {editingJob
+                  ? tr({ en: "Save changes", hu: "Módosítások mentése" })
+                  : tr({ en: "Publish job posting", hu: "Álláshirdetés közzététele" })}
               </button>
             </div>
           </form>

@@ -5,7 +5,7 @@ import type {
   CandidateProfile,
   JobPosting,
   NotificationLog,
-} from "../data/mockData";
+} from "../types/models";
 import type { PersonalityProfile } from "./personality";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
