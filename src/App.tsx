@@ -110,6 +110,12 @@ export default function App() {
   const dateLocale = lang === "hu" ? "hu-HU" : "en-GB";
   const workModeLabel = (m: string) =>
     lang === "hu" ? m : ({ Távmunka: "Remote", Hibrid: "Hybrid", Irodai: "On-site" } as Record<string, string>)[m] ?? m;
+  const cvLabel = (n: string) =>
+    lang === "en" && n === "Nincs feltöltött önéletrajz" ? "No CV uploaded" : n;
+  const reliabilityBadgeLabel = (warnCount: number) =>
+    warnCount > 0
+      ? tr({ en: `Warning: ${warnCount} verified missed interview(s)`, hu: `Figyelmeztetés: ${warnCount} igazolt elmaradt interjú` })
+      : tr({ en: "100% Reliable Candidate", hu: "100% Megbízható Jelölt" });
   const actorLabel = (a: string) =>
     lang === "hu"
       ? a
@@ -1442,7 +1448,7 @@ export default function App() {
                   onClick={() => setPreviewEmailNotif(null)}
                   className="rounded-xl bg-[#1C352D] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#4A7C6F] cursor-pointer"
                 >
-                  Bezárás
+                  {tr({ en: "Close", hu: "Bezárás" })}
                 </button>
               </div>
             </div>
@@ -1867,7 +1873,7 @@ export default function App() {
                 <span className="rounded-full bg-[#D1E2DC] px-3 py-0.5 text-xs font-bold text-[#1C352D]">
                   {tr({ en: "Candidate dashboard", hu: "Munkavállalói Vezérlőpult" })}                </span>
                 <span className="rounded-full bg-[#15803D] px-3 py-0.5 text-xs font-bold text-white">
-                  {candidateProfile.reliabilityBadge}
+                  {reliabilityBadgeLabel(candidateProfile.internalWarnings.length)}
                 </span>
               </div>
               <h1 className="font-display text-2xl sm:text-3xl font-extrabold">
@@ -1875,7 +1881,7 @@ export default function App() {
               </h1>
               <p className="text-xs sm:text-sm text-[#D1E2DC]/85">
                 {candidateProfile.title} · {tr({ en: "Uploaded CV:", hu: "Feltöltött CV:" })}{" "}
-                <strong className="text-white">{candidateProfile.cvFileName}</strong>
+                <strong className="text-white">{cvLabel(candidateProfile.cvFileName)}</strong>
               </p>
               {candidateProfile.internalWarnings.length > 0 && (
                 <div className="mt-2 rounded-xl bg-[#BE123C] px-3.5 py-2 text-xs font-semibold text-white">
@@ -2339,7 +2345,7 @@ export default function App() {
                       <FileText className="h-8 w-8 text-[#4A7C6F] shrink-0" />
                       <div className="overflow-hidden">
                         <div className="text-xs font-bold text-[#1C352D] truncate">
-                          {candidateProfile.cvFileName}
+                          {cvLabel(candidateProfile.cvFileName)}
                         </div>
                         <div className="text-[11px] text-[#15803D] font-semibold">
                           {tr({ en: "✓ Processed and verified by AI", hu: "✓ AI által feldolgozva és hitelesítve" })}
@@ -3191,7 +3197,7 @@ export default function App() {
                         {tr({ en: `1-click application as ${candidateProfile.name}`, hu: `1-Kattintásos Jelentkezés mint ${candidateProfile.name}` })}
                       </div>
                       <div className="text-[#4A7C6F]">
-                        {tr({ en: `Attached CV: ${candidateProfile.cvFileName} · Guaranteed feedback within ${selectedJobDetail.feedbackGuaranteeDays} business days`, hu: `Csatolt CV: ${candidateProfile.cvFileName} · Garantált visszajelzés ${selectedJobDetail.feedbackGuaranteeDays} munkanapon belül` })}
+                        {tr({ en: `Attached CV: ${cvLabel(candidateProfile.cvFileName)} · Guaranteed feedback within ${selectedJobDetail.feedbackGuaranteeDays} business days`, hu: `Csatolt CV: ${cvLabel(candidateProfile.cvFileName)} · Garantált visszajelzés ${selectedJobDetail.feedbackGuaranteeDays} munkanapon belül` })}
                       </div>
                     </>
                   ) : (
@@ -3632,13 +3638,13 @@ export default function App() {
                 onClick={() => setReportModalApp(null)}
                 className="rounded-xl px-4 py-2 text-xs font-bold text-[#64748B] cursor-pointer"
               >
-                Mégse
+                {tr({ en: "Cancel", hu: "Mégse" })}
               </button>
               <button
                 type="submit"
                 className="rounded-xl bg-[#BE123C] px-5 py-2.5 text-xs font-bold text-white shadow hover:bg-[#BE123C]/90 cursor-pointer"
               >
-                Bejelentés rögzítése & Cégértékelés frissítése
+                {tr({ en: "Record report & update company rating", hu: "Bejelentés rögzítése & Cégértékelés frissítése" })}
               </button>
             </div>
           </form>
@@ -3651,7 +3657,7 @@ export default function App() {
           <div className="w-full max-w-lg rounded-3xl bg-white p-6 sm:p-8 shadow-2xl border border-[#DCE7E2] space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-display text-lg font-extrabold text-[#1C352D]">
-                Kötelező szakmai HR indoklás ({rejectModalApp.candidateName})
+                {tr({ en: "Mandatory professional HR justification", hu: "Kötelező szakmai HR indoklás" })} ({rejectModalApp.candidateName})
               </h3>
               <button
                 type="button"
@@ -3662,8 +3668,7 @@ export default function App() {
               </button>
             </div>
             <p className="text-xs text-[#64748B]">
-              A ClearJobon nincs indoklás nélküli elutasítás. Kérjük, válassz sablont vagy írj
-              építő visszajelzést a jelöltnek:
+              {tr({ en: "There are no rejections without justification on ClearJob. Please choose a template or write constructive feedback for the candidate:", hu: "A ClearJobon nincs indoklás nélküli elutasítás. Kérjük, válassz sablont vagy írj építő visszajelzést a jelöltnek:" })}
             </p>
             <textarea
               rows={4}
@@ -3677,7 +3682,7 @@ export default function App() {
                 onClick={() => setRejectModalApp(null)}
                 className="rounded-xl px-4 py-2 text-xs font-bold text-[#64748B] cursor-pointer"
               >
-                Mégse
+                {tr({ en: "Cancel", hu: "Mégse" })}
               </button>
               <button
                 type="button"
@@ -3692,7 +3697,7 @@ export default function App() {
                 }}
                 className="rounded-xl bg-[#BE123C] px-5 py-2.5 text-xs font-bold text-white cursor-pointer"
               >
-                Elutasítás rögzítése & Visszajelzés küldése
+                {tr({ en: "Record rejection & send feedback", hu: "Elutasítás rögzítése & Visszajelzés küldése" })}
               </button>
             </div>
           </div>
@@ -3706,14 +3711,14 @@ export default function App() {
             <div className="flex items-start justify-between">
               <div>
                 <span className="rounded-full bg-[#D1E2DC] px-3 py-1 text-xs font-extrabold text-[#1C352D]">
-                  🤖 AI Egyezési Pontszám: {selectedCandidateModal.aiMatchScore}%
+                  {tr({ en: "🤖 AI match score:", hu: "🤖 AI Egyezési Pontszám:" })} {selectedCandidateModal.aiMatchScore}%
                 </span>
                 <h3 className="font-display text-xl font-extrabold text-[#1C352D] mt-2">
                   {selectedCandidateModal.candidateName}
                 </h3>
                 <p className="text-xs text-[#64748B]">
                   {selectedCandidateModal.candidateRole} ·{" "}
-                  {selectedCandidateModal.candidateExperienceYears} év tapasztalat ·{" "}
+                  {selectedCandidateModal.candidateExperienceYears} {tr({ en: "years of experience", hu: "év tapasztalat" })} ·{" "}
                   {selectedCandidateModal.candidateEmail}
                 </p>
               </div>
@@ -3728,10 +3733,10 @@ export default function App() {
 
             <div className="rounded-2xl bg-[#F3F6F4] p-4 border border-[#DCE7E2] space-y-2.5 text-xs">
               <div className="font-bold text-[#4A7C6F] uppercase tracking-wider">
-                AI Jelölt Összefoglaló ({selectedCandidateModal.aiExperienceFit})
+                {tr({ en: "AI candidate summary", hu: "AI Jelölt Összefoglaló" })} ({selectedCandidateModal.aiExperienceFit})
               </div>
               <div>
-                <strong className="text-[#15803D]">✓ Pontokba szedett erősségek:</strong>
+                <strong className="text-[#15803D]">{tr({ en: "✓ Key strengths:", hu: "✓ Pontokba szedett erősségek:" })}</strong>
                 <ul className="list-disc pl-5 mt-1 space-y-1">
                   {selectedCandidateModal.aiStrengths.map((s, i) => (
                     <li key={i}>{s}</li>
@@ -3739,7 +3744,7 @@ export default function App() {
                 </ul>
               </div>
               <div>
-                <strong className="text-[#B45309]">△ Hiányzó készségek:</strong>
+                <strong className="text-[#B45309]">{tr({ en: "△ Missing skills:", hu: "△ Hiányzó készségek:" })}</strong>
                 <ul className="list-disc pl-5 mt-1 space-y-1">
                   {selectedCandidateModal.aiMissingSkills.map((s, i) => (
                     <li key={i}>{s}</li>
@@ -3749,7 +3754,7 @@ export default function App() {
             </div>
 
             <div className="text-xs text-[#1C352D]/85 leading-relaxed">
-              <strong>Bemutatkozás:</strong> {selectedCandidateModal.candidateBio}
+              <strong>{tr({ en: "About:", hu: "Bemutatkozás:" })}</strong> {selectedCandidateModal.candidateBio}
             </div>
 
             <div className="flex justify-end">
@@ -3758,7 +3763,7 @@ export default function App() {
                 onClick={() => setSelectedCandidateModal(null)}
                 className="rounded-xl bg-[#1C352D] px-5 py-2.5 text-xs font-bold text-white cursor-pointer"
               >
-                Bezárás
+                {tr({ en: "Close", hu: "Bezárás" })}
               </button>
             </div>
           </div>
@@ -3775,8 +3780,8 @@ export default function App() {
             <div className="flex items-center justify-between">
               <h3 className="font-display text-xl font-extrabold text-[#1C352D]">
                 {editingJob
-                  ? "Álláshirdetés szerkesztése"
-                  : "Új transzparens álláshirdetés feladása"}
+                  ? tr({ en: "Edit job posting", hu: "Álláshirdetés szerkesztése" })
+                  : tr({ en: "Post a new transparent job", hu: "Új transzparens álláshirdetés feladása" })}
               </h3>
               <button
                 type="button"
@@ -3790,19 +3795,19 @@ export default function App() {
             <div className="grid gap-3.5 sm:grid-cols-2">
               <div>
                 <label className="block text-xs font-bold text-[#1C352D] mb-1">
-                  Pozíció megnevezése *
+                  {tr({ en: "Position title *", hu: "Pozíció megnevezése *" })}
                 </label>
                 <input
                   type="text"
                   required
                   value={jobForm.title}
                   onChange={(e) => setJobForm({ ...jobForm, title: e.target.value })}
-                  placeholder="Pl. Senior Frontend Fejlesztő"
+                  placeholder={tr({ en: "e.g. Senior Frontend Developer", hu: "Pl. Senior Frontend Fejlesztő" })}
                   className="w-full rounded-xl border border-[#DCE7E2] bg-[#F3F6F4] px-3.5 py-2 text-xs"
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-[#1C352D] mb-1">Helyszín *</label>
+                <label className="block text-xs font-bold text-[#1C352D] mb-1">{tr({ en: "Location *", hu: "Helyszín *" })}</label>
                 <input
                   type="text"
                   required
@@ -3813,7 +3818,7 @@ export default function App() {
               </div>
               <div>
                 <label className="block text-xs font-bold text-[#1C352D] mb-1">
-                  Nyilvános bérsáv *
+                  {tr({ en: "Public salary range *", hu: "Nyilvános bérsáv *" })}
                 </label>
                 <input
                   type="text"
@@ -3825,7 +3830,7 @@ export default function App() {
               </div>
               <div>
                 <label className="block text-xs font-bold text-[#1C352D] mb-1">
-                  Munkavégzés módja & Szint
+                  {tr({ en: "Work mode & level", hu: "Munkavégzés módja & Szint" })}
                 </label>
                 <div className="flex gap-2">
                   <select
@@ -3838,9 +3843,9 @@ export default function App() {
                     }
                     className="flex-1 rounded-xl border border-[#DCE7E2] bg-[#F3F6F4] px-2 py-2 text-xs"
                   >
-                    <option value="Hibrid">Hibrid</option>
-                    <option value="Távmunka">Távmunka</option>
-                    <option value="Irodai">Irodai</option>
+                    <option value="Hibrid">{workModeLabel("Hibrid")}</option>
+                    <option value="Távmunka">{workModeLabel("Távmunka")}</option>
+                    <option value="Irodai">{workModeLabel("Irodai")}</option>
                   </select>
                   <select
                     value={jobForm.experienceLevel}
@@ -3866,13 +3871,13 @@ export default function App() {
 
             <div>
               <label className="block text-xs font-bold text-[#1C352D] mb-1">
-                Pozíció leírása
+                {tr({ en: "Position description", hu: "Pozíció leírása" })}
               </label>
               <textarea
                 rows={2}
                 value={jobForm.description}
                 onChange={(e) => setJobForm({ ...jobForm, description: e.target.value })}
-                placeholder="Rövid, átlátható összefoglaló a feladatkörről..."
+                placeholder={tr({ en: "A short, clear summary of the role...", hu: "Rövid, átlátható összefoglaló a feladatkörről..." })}
                 className="w-full rounded-xl border border-[#DCE7E2] bg-[#F3F6F4] p-3 text-xs"
               />
             </div>
@@ -3882,26 +3887,26 @@ export default function App() {
               <div className="flex items-center gap-2 text-xs font-bold text-[#1C352D]">
                 <CreditCard className="h-4 w-4 text-[#4A7C6F]" />
                 <span>
-                  Hirdetési csomag kiválasztása (Szimulált fizetés és azonnali közzététel)
+                  {tr({ en: "Choose a posting package (simulated payment and instant publishing)", hu: "Hirdetési csomag kiválasztása (Szimulált fizetés és azonnali közzététel)" })}
                 </span>
               </div>
               <div className="grid gap-2.5 sm:grid-cols-3">
                 {[
                   {
                     name: "Start Transzparens (29 900 Ft)",
-                    desc: "30 napos megjelenés + Alap ATS követés",
+                    desc: tr({ en: "30 days of visibility + basic ATS tracking", hu: "30 napos megjelenés + Alap ATS követés" }),
                   },
                   {
                     name: "Pro AI ATS (59 900 Ft)",
-                    desc: "AI Egyezési Pontszám + Kanban + Időpontfoglaló",
+                    desc: tr({ en: "AI match score + Kanban + interview booking", hu: "AI Egyezési Pontszám + Kanban + Időpontfoglaló" }),
                   },
                   {
                     name: "Enterprise (119 000 Ft)",
-                    desc: "Kiemelt pozíció + Korlátlan AI rangsorolás",
+                    desc: tr({ en: "Featured position + unlimited AI ranking", hu: "Kiemelt pozíció + Korlátlan AI rangsorolás" }),
                   },
                 ].map((pkg) => (
                   <button
-                    key={pkg.tier}
+                    key={pkg.name}
                     type="button"
                     onClick={() => setJobForm({ ...jobForm, packageTier: pkg.name })}
                     className={`rounded-xl border p-3 text-left transition cursor-pointer ${
@@ -3923,13 +3928,13 @@ export default function App() {
                 onClick={() => setJobModalOpen(false)}
                 className="rounded-xl px-4 py-2 text-xs font-bold text-[#64748B] cursor-pointer"
               >
-                Mégse
+                {tr({ en: "Cancel", hu: "Mégse" })}
               </button>
               <button
                 type="submit"
                 className="rounded-xl bg-[#1C352D] hover:bg-[#4A7C6F] px-6 py-2.5 text-xs font-bold text-white shadow cursor-pointer"
               >
-                💳 Fizetés és azonnali közzététel
+                {tr({ en: "💳 Pay and publish instantly", hu: "💳 Fizetés és azonnali közzététel" })}
               </button>
             </div>
           </form>
@@ -3940,10 +3945,10 @@ export default function App() {
       <footer className="mt-12 border-t border-[#DCE7E2] bg-white py-6 px-4 text-center text-xs text-[#64748B]">
         <div className="mx-auto max-w-7xl flex flex-wrap items-center justify-between gap-4">
           <div className="font-display font-bold text-[#1C352D]">
-            ClearJob.hu — 100%-ban transzparens állásportál és AI-alapú ATS rendszer
+            {tr({ en: "ClearJob.hu — The 100% transparent job platform & AI-powered ATS", hu: "ClearJob.hu — 100%-ban transzparens állásportál és AI-alapú ATS rendszer" })}
           </div>
           <div className="flex items-center gap-4">
-            <span>© ${new Date().getFullYear()} ClearJob.hu</span>
+            <span>© {new Date().getFullYear()} ClearJob.hu</span>
           </div>
         </div>
       </footer>
