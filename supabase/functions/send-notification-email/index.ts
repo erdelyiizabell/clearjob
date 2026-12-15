@@ -39,15 +39,15 @@ Deno.serve(async (req) => {
 
   const body = escapeHtml(n.email_body || n.message || "").replace(/\n/g, "<br>");
   const html = `
-    <div style="font-family:Inter,Arial,sans-serif;max-width:580px;margin:auto;background:#F3F6F4;padding:24px;border-radius:16px;color:#1C352D">
-      <div style="background:#1C352D;color:#ffffff;padding:16px 20px;border-radius:12px 12px 0 0">
-        <strong style="font-size:18px;letter-spacing:-0.02em">ClearJob</strong>
-        <span style="margin-left:8px;background:#D1E2DC;color:#1C352D;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px">Transparent ATS</span>
+    <div style="font-family:'DM Sans',Inter,Arial,sans-serif;max-width:580px;margin:auto;background:#FAFBF9;padding:24px;border-radius:16px;color:#24332C">
+      <div style="background:#E3EFE6;color:#24332C;padding:16px 20px;border-radius:12px 12px 0 0;border:1px solid #DCE6DD;border-bottom:none">
+        <strong style="font-size:18px;letter-spacing:-0.02em">Clear<span style="color:#559477">Job</span></strong>
+        <span style="margin-left:8px;background:#559477;color:#ffffff;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px">Transparent ATS</span>
       </div>
-      <div style="background:#ffffff;padding:24px 20px;border:1px solid #DCE7E2;border-top:none;border-radius:0 0 12px 12px;line-height:1.6;font-size:14px">
+      <div style="background:#ffffff;padding:24px 20px;border:1px solid #DCE6DD;border-top:none;border-radius:0 0 12px 12px;line-height:1.6;font-size:14px">
         <p style="margin:0 0 20px 0">${body}</p>
-        <p style="margin:0"><a href="${escapeHtml(APP_URL)}" style="display:inline-block;background:#1C352D;color:#ffffff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600;font-size:13px">ClearJob →</a></p>
-        <p style="font-size:12px;color:#64748B;margin-top:24px;border-top:1px solid #F3F6F4;padding-top:12px">ClearJob Transparent Job Platform · Automated notification</p>
+        <p style="margin:0"><a href="${escapeHtml(APP_URL)}" style="display:inline-block;background:#559477;color:#ffffff;padding:10px 18px;border-radius:999px;text-decoration:none;font-weight:600;font-size:13px">ClearJob →</a></p>
+        <p style="font-size:12px;color:#5C6F65;margin-top:24px;border-top:1px solid #F2F5F0;padding-top:12px">ClearJob Transparent Job Platform · Automated notification</p>
       </div>
     </div>`;
 

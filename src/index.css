@@ -15,11 +15,11 @@
   --color-ink: #24332C;
 
   /* Sage Green Concept Palette */
-  --color-sage-bg: #F3F6F4;
-  --color-sage-dark: #1C352D;
-  --color-sage-mid: #4A7C6F;
-  --color-sage-mint: #D1E2DC;
-  --color-sage-border: #DCE7E2;
+  --color-sage-bg: #FAFBF9;
+  --color-sage-dark: #24332C;
+  --color-sage-mid: #559477;
+  --color-sage-mint: #E3EFE6;
+  --color-sage-border: #DCE6DD;
 
   /* Status Indicator Palette */
   --color-status-confirmed: #15803D;
@@ -29,13 +29,13 @@
 }
 
 body {
-  background-color: #F3F6F4;
-  color: #1C352D;
-  font-family: var(--font-sans);
+  background-color: #FAFBF9;
+  color: #24332C;
+  font-family: var(--font-human);
 }
 
 h1, h2, h3, h4, .font-display {
-  font-family: var(--font-display);
+  font-family: var(--font-human);
 }
 
 .landing-human,

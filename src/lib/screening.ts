@@ -24,15 +24,21 @@ export interface ScreeningQuestion {
   rejectionMessage?: string;
 }
 
+export type LanguageLevel = "A2" | "B1" | "B2" | "C1";
+
+export interface LanguageRequirement {
+  id: string;
+  language: string;
+  minLevel: LanguageLevel;
+  isDealbreaker: boolean;
+}
+
 export interface BasicCriteriaState {
   experienceEnabled: boolean;
   experienceMinYears: number;
   experienceDealbreaker: boolean;
 
-  languageEnabled: boolean;
-  languageName: string;
-  languageMinLevel: "A2" | "B1" | "B2" | "C1";
-  languageDealbreaker: boolean;
+  languages: LanguageRequirement[];
 
   officeDaysEnabled: boolean;
   officeMinDays: number;
@@ -54,10 +60,7 @@ export const DEFAULT_BASIC_CRITERIA: BasicCriteriaState = {
   experienceMinYears: 2,
   experienceDealbreaker: true,
 
-  languageEnabled: false,
-  languageName: "",
-  languageMinLevel: "B2",
-  languageDealbreaker: true,
+  languages: [],
 
   officeDaysEnabled: false,
   officeMinDays: 3,
@@ -74,7 +77,11 @@ export const DEFAULT_BASIC_CRITERIA: BasicCriteriaState = {
   salaryFitDealbreaker: true,
 };
 
-const LEVEL_ORDER: Array<"A2" | "B1" | "B2" | "C1"> = ["A2", "B1", "B2", "C1"];
+export function createDefaultBasicCriteria(): BasicCriteriaState {
+  return { ...DEFAULT_BASIC_CRITERIA, languages: [] };
+}
+
+const LEVEL_ORDER: LanguageLevel[] = ["A2", "B1", "B2", "C1"];
 const LEVEL_OPTION_LABELS = ["A2", "B1", "B2", "C1/C2"];
 
 export function basicCriteriaToQuestions(
@@ -105,13 +112,13 @@ export function basicCriteriaToQuestions(
     });
   }
 
-  if (basic.languageEnabled) {
-    const langName =
-      basic.languageName.trim() || (lang === "hu" ? "angol" : "English");
-    const minIdx = Math.max(0, LEVEL_ORDER.indexOf(basic.languageMinLevel));
+  for (const item of basic.languages) {
+    const langName = item.language.trim();
+    if (!langName) continue;
+    const minIdx = Math.max(0, LEVEL_ORDER.indexOf(item.minLevel));
     const acceptedOptions = LEVEL_OPTION_LABELS.slice(minIdx);
     out.push({
-      id: "basic-language",
+      id: `basic-language-${item.id}`,
       presetKey: "language",
       question:
         lang === "hu"
@@ -119,13 +126,13 @@ export function basicCriteriaToQuestions(
           : `What is your working level in ${langName}?`,
       type: "single_choice",
       required: true,
-      isDealbreaker: basic.languageDealbreaker,
+      isDealbreaker: item.isDealbreaker,
       options: LEVEL_OPTION_LABELS,
       acceptedOptions,
       rejectionMessage:
         lang === "hu"
-          ? `Ehhez a munkakörhöz legalább ${basic.languageMinLevel} szintű ${langName} nyelvtudás szükséges.`
-          : `This role requires at least ${basic.languageMinLevel}-level ${langName} proficiency.`,
+          ? `Ehhez a munkakörhöz legalább ${item.minLevel} szintű ${langName} nyelvtudás szükséges.`
+          : `This role requires at least ${item.minLevel}-level ${langName} proficiency.`,
     });
   }
 
@@ -220,7 +227,7 @@ export function basicCriteriaToQuestions(
 export function splitScreeningQuestions(
   questions: ScreeningQuestion[] | undefined
 ): { basic: BasicCriteriaState; custom: ScreeningQuestion[] } {
-  const basic: BasicCriteriaState = { ...DEFAULT_BASIC_CRITERIA };
+  const basic: BasicCriteriaState = createDefaultBasicCriteria();
   const custom: ScreeningQuestion[] = [];
 
   for (const q of questions ?? []) {
@@ -228,7 +235,7 @@ export function splitScreeningQuestions(
       q.presetKey ??
       (q.id === "basic-experience"
         ? "experience"
-        : q.id === "basic-language"
+        : q.id === "basic-language" || q.id.startsWith("basic-language-")
           ? "language"
           : q.id === "basic-office-days"
             ? "office_days"
@@ -245,10 +252,8 @@ export function splitScreeningQuestions(
       basic.experienceMinYears = q.minValue ?? 2;
       basic.experienceDealbreaker = q.isDealbreaker;
     } else if (key === "language") {
-      basic.languageEnabled = true;
-      basic.languageDealbreaker = q.isDealbreaker;
       const firstAccepted = q.acceptedOptions?.[0] ?? "B2";
-      basic.languageMinLevel = firstAccepted.startsWith("C1")
+      const minLevel: LanguageLevel = firstAccepted.startsWith("C1")
         ? "C1"
         : firstAccepted === "B1"
           ? "B1"
@@ -257,7 +262,14 @@ export function splitScreeningQuestions(
             : "B2";
       const matchHu = q.question.match(/beszélsz\s+(.+?)\s+nyelven/i);
       const matchEn = q.question.match(/level in\s+(.+?)\?/i);
-      basic.languageName = (matchHu?.[1] ?? matchEn?.[1] ?? "").trim();
+      const language = (matchHu?.[1] ?? matchEn?.[1] ?? "").trim();
+      const parsedId = q.id.replace(/^basic-language-?/, "").trim();
+      basic.languages.push({
+        id: parsedId || `lang-${basic.languages.length + 1}`,
+        language,
+        minLevel,
+        isDealbreaker: q.isDealbreaker,
+      });
     } else if (key === "office_days") {
       basic.officeDaysEnabled = true;
       basic.officeMinDays = q.minValue ?? 3;

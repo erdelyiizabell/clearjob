@@ -26,11 +26,11 @@ export default function ScreeningForm({
   };
 
   return (
-    <div className="rounded-2xl bg-[#D1E2DC]/45 border border-[#4A7C6F]/40 p-4 space-y-3.5">
+    <div className="rounded-2xl bg-[#E3EFE6]/45 border border-[#559477]/40 p-4 space-y-3.5">
       <div className="space-y-1">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#1C352D]">
-            <ShieldCheck className="h-4 w-4 text-[#4A7C6F]" />
+          <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#24332C]">
+            <ShieldCheck className="h-4 w-4 text-[#467F65]" />
             <span>
               {tr({
                 en: "Concrete role screening questions",
@@ -38,11 +38,11 @@ export default function ScreeningForm({
               })}
             </span>
           </div>
-          <span className="rounded-full bg-[#1C352D] px-2.5 py-0.5 text-[10px] font-bold text-[#D1E2DC]">
+          <span className="rounded-full bg-[#559477] px-2.5 py-0.5 text-[10px] font-bold text-white">
             {tr({ en: "No keyword CV rejection", hu: "Nincs kulcsszavas CV-kiszórás" })}
           </span>
         </div>
-        <p className="text-xs text-[#1C352D]/80">
+        <p className="text-xs text-[#24332C]/80">
           {tr({
             en: "Evaluated strictly on your concrete answers below. If a mandatory criterion isn't met, you get instant transparent feedback without wasting time.",
             hu: "Kizárólag az alábbi konkrét válaszaid alapján történik az előszűrés. Ha egy kötelező feltétel eltér, azonnali, őszinte visszajelzést kapsz, hogy senki ne veszítsen időt.",
@@ -62,11 +62,11 @@ export default function ScreeningForm({
               className={`rounded-xl bg-white p-3.5 border space-y-2 transition ${
                 isFailed || isMissing
                   ? "border-[#BE123C] ring-1 ring-[#BE123C]/25"
-                  : "border-[#DCE7E2]"
+                  : "border-[#DCE6DD]"
               }`}
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <label className="text-xs font-bold text-[#1C352D]">
+                <label className="text-xs font-bold text-[#24332C]">
                   {idx + 1}. {q.question}
                   {q.required && <span className="text-[#BE123C]"> *</span>}
                 </label>
@@ -75,7 +75,7 @@ export default function ScreeningForm({
                     {tr({ en: "Required criterion", hu: "Kötelező feltétel" })}
                   </span>
                 ) : (
-                  <span className="shrink-0 rounded-full bg-[#D1E2DC]/70 px-2 py-0.5 text-[10px] font-bold text-[#1C352D]">
+                  <span className="shrink-0 rounded-full bg-[#E3EFE6]/70 px-2 py-0.5 text-[10px] font-bold text-[#24332C]">
                     {tr({ en: "Open question for HR", hu: "Szakmai kérdés HR-nek" })}
                   </span>
                 )}
@@ -91,8 +91,8 @@ export default function ScreeningForm({
                       onClick={() => setAnswer(q.id, opt)}
                       className={`flex-1 rounded-xl border py-2 text-xs font-bold transition cursor-pointer disabled:opacity-50 ${
                         val === opt
-                          ? "bg-[#1C352D] text-white border-[#1C352D]"
-                          : "bg-[#F3F6F4] text-[#1C352D] border-[#DCE7E2] hover:border-[#4A7C6F]"
+                          ? "bg-[#559477] text-white border-[#559477]"
+                          : "bg-[#F2F5F0] text-[#24332C] border-[#DCE6DD] hover:border-[#559477]"
                       }`}
                     >
                       {opt === "yes" ? tr({ en: "Yes", hu: "Igen" }) : tr({ en: "No", hu: "Nem" })}
@@ -111,8 +111,8 @@ export default function ScreeningForm({
                       onClick={() => setAnswer(q.id, opt)}
                       className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer disabled:opacity-50 ${
                         val === opt
-                          ? "bg-[#1C352D] text-white border-[#1C352D]"
-                          : "bg-[#F3F6F4] text-[#1C352D] border-[#DCE7E2] hover:border-[#4A7C6F]"
+                          ? "bg-[#559477] text-white border-[#559477]"
+                          : "bg-[#F2F5F0] text-[#24332C] border-[#DCE6DD] hover:border-[#559477]"
                       }`}
                     >
                       {opt}
@@ -129,10 +129,10 @@ export default function ScreeningForm({
                     value={val}
                     onChange={(e) => setAnswer(q.id, e.target.value)}
                     placeholder={tr({ en: "Enter a number...", hu: "Adj meg egy számot..." })}
-                    className="w-36 rounded-xl border border-[#DCE7E2] bg-[#F3F6F4] px-3 py-2 text-xs font-semibold text-[#1C352D]"
+                    className="w-36 rounded-xl border border-[#DCE6DD] bg-[#F2F5F0] px-3 py-2 text-xs font-semibold text-[#24332C]"
                   />
                   {q.unit && (
-                    <span className="text-xs font-semibold text-[#4A7C6F]">{q.unit}</span>
+                    <span className="text-xs font-semibold text-[#467F65]">{q.unit}</span>
                   )}
                 </div>
               )}
@@ -147,7 +147,7 @@ export default function ScreeningForm({
                     en: "Write a brief, concrete answer for the HR team...",
                     hu: "Írj rövid, konkrét választ a HR számára...",
                   })}
-                  className="w-full rounded-xl border border-[#DCE7E2] bg-[#F3F6F4] p-2.5 text-xs text-[#1C352D]"
+                  className="w-full rounded-xl border border-[#DCE6DD] bg-[#F2F5F0] p-2.5 text-xs text-[#24332C]"
                 />
               )}
 
@@ -178,8 +178,8 @@ export default function ScreeningForm({
           <ul className="space-y-1.5 pl-1">
             {failedDealbreakers.map((f) => (
               <li key={f.questionId} className="rounded-lg bg-white/80 p-2.5 border border-[#FDA4AF]/60">
-                <div className="font-bold text-[#1C352D]">{f.question}</div>
-                <div className="text-[11px] text-[#64748B] mt-0.5">
+                <div className="font-bold text-[#24332C]">{f.question}</div>
+                <div className="text-[11px] text-[#5C6F65] mt-0.5">
                   {tr({ en: "Your answer:", hu: "A válaszod:" })} <strong>{f.displayAnswer}</strong>
                 </div>
                 {f.failureReason && (
@@ -190,7 +190,7 @@ export default function ScreeningForm({
               </li>
             ))}
           </ul>
-          <p className="text-[11px] text-[#1C352D]/85 leading-relaxed pt-1">
+          <p className="text-[11px] text-[#24332C]/85 leading-relaxed pt-1">
             {tr({
               en: "We sent this feedback to your notifications and email, and did not submit your application so neither side loses time. If your circumstances allow adjusting an answer (for example office days), you can update it above and try again.",
               hu: "Erről azonnali értesítést és e-mailt is küldtünk, és nem továbbítottuk a jelentkezést, így egyik fél sem veszít időt. Ha a helyzeted megengedi (például vállalni tudod a kért irodai napokat), feljebb módosíthatod a válaszod és újra próbálkozhatsz.",
