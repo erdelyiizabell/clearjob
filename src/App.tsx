@@ -58,12 +58,17 @@ import {
   cvNameFromPath,
 } from "./lib/db";
 import {
+  DEFAULT_BASIC_CRITERIA,
+  basicCriteriaToQuestions,
   evaluateScreening,
+  splitScreeningQuestions,
+  type BasicCriteriaState,
   type ScreeningAnswer,
   type ScreeningQuestion,
 } from "./lib/screening";
 import ScreeningBuilder from "./components/ScreeningBuilder";
 import ScreeningForm from "./components/ScreeningForm";
+import PersonalityAssessment, { PersonalityProfileCard } from "./components/PersonalityAssessment";
 
 type UserRole = "guest" | "candidate" | "employer";
 type ActiveTab = "jobs" | "candidate" | "employer" | "pricing";
@@ -99,6 +104,10 @@ const EMPTY_CANDIDATE_PROFILE: CandidateProfile = {
   reliabilityBadge: "100% Megbízható Jelölt",
   internalWarnings: [],
   experienceHistory: [],
+  generalMotivation: "",
+  workLikes: "",
+  workDislikes: "",
+  personalityProfile: null,
 };
 
 const KANBAN_ORDER: ApplicationStatus[] = [
@@ -180,7 +189,6 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState("");
   const [locationFilter, setLocationFilter] = useState("Összes");
   const [workModeFilter, setWorkModeFilter] = useState("Összes");
-  const [experienceFilter, setExperienceFilter] = useState("Összes");
   const [minSalaryFilter, setMinSalaryFilter] = useState<number>(0);
   const [selectedJobDetail, setSelectedJobDetail] = useState<JobPosting | null>(null);
   const [screeningDraftAnswers, setScreeningDraftAnswers] = useState<Record<string, string>>({});
@@ -219,15 +227,15 @@ export default function App() {
     company: employerAccount.company,
     location: "Budapest",
     workMode: "Hibrid" as "Távmunka" | "Hibrid" | "Irodai",
-    experienceLevel: "Senior" as "Junior" | "Medior" | "Senior" | "Lead",
-    salaryRange: "Bruttó 1 100 000 – 1 400 000 Ft / hó",
-    salaryMin: 1100000,
-    salaryMax: 1400000,
+    salaryMinText: "",
+    salaryMaxText: "",
+    salaryCurrency: "Ft" as "Ft" | "EUR",
     description: "",
-    requirementsText:
-      "React és TypeScript magas szintű ismerete\nAgilis csapatmunka\nMinimum 3-4 év tapasztalat",
+    requirementsText: "",
+    benefitsText: "",
     packageTier: "Pro Transparent ATS (59 900 Ft)",
-    screeningQuestions: [] as ScreeningQuestion[],
+    basicCriteria: { ...DEFAULT_BASIC_CRITERIA } as BasicCriteriaState,
+    customQuestions: [] as ScreeningQuestion[],
   });
 
   // Notifications Drawer & Email Preview Modal
@@ -415,14 +423,38 @@ export default function App() {
       skipProfileSaveRef.current = false;
       return;
     }
-    const t = setTimeout(() => {
-      supabase
+    const t = setTimeout(async () => {
+      let { error } = await supabase
         .from("profiles")
-        .update(candidateToProfileRow(candidateProfile))
-        .eq("id", uid)
-        .then(({ error }) => {
-          if (error) showToast(tr({ en: `Failed to save profile: ${error.message}`, hu: `Profil mentése sikertelen: ${error.message}` }));
-        });
+        .update(candidateToProfileRow(candidateProfile, true))
+        .eq("id", uid);
+      if (
+        error &&
+        /general_motivation|work_likes|work_dislikes|personality_profile/i.test(error.message)
+      ) {
+        const retry = await supabase
+          .from("profiles")
+          .update(candidateToProfileRow(candidateProfile, false))
+          .eq("id", uid);
+        error = retry.error;
+        if (!error) {
+          showToast(
+            tr({
+              en: "Basic profile saved. Run supabase/migration_profile_personality.sql to store motivation & personality profile.",
+              hu: "Alap profil mentve. Futtasd a supabase/migration_profile_personality.sql fájlt a motiváció és a teszt mentéséhez!",
+            })
+          );
+          return;
+        }
+      }
+      if (error) {
+        showToast(
+          tr({
+            en: `Failed to save profile: ${error.message}`,
+            hu: `Profil mentése sikertelen: ${error.message}`,
+          })
+        );
+      }
     }, 800);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -606,12 +638,10 @@ export default function App() {
         locationFilter === "Összes" ||
         job.location.toLowerCase().includes(locationFilter.toLowerCase());
       const matchesMode = workModeFilter === "Összes" || job.workMode === workModeFilter;
-      const matchesExp =
-        experienceFilter === "Összes" || job.experienceLevel === experienceFilter;
-      const matchesSal = job.salaryMax >= minSalaryFilter;
-      return matchesQuery && matchesLoc && matchesMode && matchesExp && matchesSal;
+      const matchesSal = minSalaryFilter === 0 || job.salaryMax >= minSalaryFilter;
+      return matchesQuery && matchesLoc && matchesMode && matchesSal;
     });
-  }, [jobs, searchQuery, locationFilter, workModeFilter, experienceFilter, minSalaryFilter]);
+  }, [jobs, searchQuery, locationFilter, workModeFilter, minSalaryFilter]);
 
   // Applications for current candidate
   const myApplications = useMemo(() => {
@@ -801,6 +831,18 @@ export default function App() {
       .insert({ ...baseInsert, screening_answers: screeningAnswers })
       .select(APP_SELECT)
       .single();
+
+    if (error && /general_motivation|work_likes|work_dislikes|personality_profile/i.test(error.message)) {
+      const legacySelect =
+        "*, candidate:profiles!applications_candidate_id_fkey(name, title, email, phone, location, experience_years, skills, bio, cv_path)";
+      const retry = await supabase
+        .from("applications")
+        .insert({ ...baseInsert, screening_answers: screeningAnswers })
+        .select(legacySelect)
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error && error.message.toLowerCase().includes("screening_answers")) {
       const retry = await supabase
@@ -1231,6 +1273,39 @@ export default function App() {
       .split("\n")
       .map((s) => s.trim())
       .filter(Boolean);
+    const benefitsArray = jobForm.benefitsText
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const rawMin = Number(jobForm.salaryMinText.replace(/\s+/g, ""));
+    const rawMax = Number(jobForm.salaryMaxText.replace(/\s+/g, ""));
+    const hasMin = Number.isFinite(rawMin) && rawMin > 0;
+    const hasMax = Number.isFinite(rawMax) && rawMax > 0;
+    const hasSalary = hasMin || hasMax;
+    const fmtSal = (n: number) => n.toLocaleString(lang === "hu" ? "hu-HU" : "en-US");
+    const unitLabel = jobForm.salaryCurrency === "EUR" ? " EUR" : " Ft";
+    const grossPrefix = lang === "hu" ? "Bruttó " : "Gross ";
+    const perMo = lang === "hu" ? " / hó" : " / mo";
+    const salaryRange = !hasSalary
+      ? ""
+      : hasMin && hasMax
+        ? `${grossPrefix}${fmtSal(rawMin)} – ${fmtSal(rawMax)}${unitLabel}${perMo}`
+        : hasMin
+          ? `${grossPrefix}${fmtSal(rawMin)}${unitLabel}+${perMo}`
+          : `${grossPrefix}${lang === "hu" ? "max. " : "up to "}${fmtSal(rawMax)}${unitLabel}${perMo}`;
+    const salaryMin = hasMin ? rawMin : hasMax ? rawMax : 0;
+    const salaryMax = hasMax ? rawMax : hasMin ? rawMin : 0;
+
+    const combinedQuestions: ScreeningQuestion[] = [
+      ...basicCriteriaToQuestions(jobForm.basicCriteria, {
+        workMode: jobForm.workMode,
+        hasSalary,
+        salaryLabel: salaryRange,
+        lang,
+      }),
+      ...jobForm.customQuestions.filter((q) => q.question.trim().length > 0).slice(0, 3),
+    ];
 
     if (editingJob) {
       const patch: Partial<JobPosting> = {
@@ -1238,14 +1313,14 @@ export default function App() {
         company: jobForm.company,
         location: jobForm.location,
         workMode: jobForm.workMode,
-        experienceLevel: jobForm.experienceLevel,
-        salaryRange: jobForm.salaryRange,
-        salaryMin: jobForm.salaryMin,
-        salaryMax: jobForm.salaryMax,
+        salaryRange,
+        salaryMin,
+        salaryMax,
         description: jobForm.description,
         requirements: reqArray,
+        benefits: benefitsArray,
         packageTier: jobForm.packageTier,
-        screeningQuestions: jobForm.screeningQuestions,
+        screeningQuestions: combinedQuestions,
       };
       const before = editingJob;
       setJobs((prev) => prev.map((j) => (j.id === before.id ? { ...j, ...patch } : j)));
@@ -1280,28 +1355,23 @@ export default function App() {
         companyLogoText: company.slice(0, 2).toUpperCase(),
         location: jobForm.location,
         workMode: jobForm.workMode,
-        experienceLevel: jobForm.experienceLevel,
-        salaryRange: jobForm.salaryRange,
-        salaryMin: jobForm.salaryMin,
-        salaryMax: jobForm.salaryMax,
+        salaryRange,
+        salaryMin,
+        salaryMax,
         feedbackGuaranteeDays: employerAccount.feedbackGuaranteeDays || 3,
         isClosed: false,
         description:
           jobForm.description ||
           tr({ en: "We are looking for a new team member with a transparent selection process and guaranteed feedback.", hu: "Transzparens kiválasztási folyamattal és garantált visszajelzéssel keresünk új csapattagot." }),
         requirements: reqArray,
-        benefits: [
-          tr({ en: "100% transparent selection with guaranteed feedback", hu: "100% transzparens, garantált visszajelzésű kiválasztás" }),
-          tr({ en: "Flexible hybrid / remote work", hu: "Rugalmas hibrid / távmunka" }),
-          tr({ en: "Modern equipment and annual training budget", hu: "Modern eszközpark és éves képzési keret" }),
-        ],
+        benefits: benefitsArray,
         availableSlots: [3, 5, 7].map((d) => {
           const dt = new Date();
           dt.setDate(dt.getDate() + d);
           return `${dt.toLocaleDateString(dateLocale, { year: "numeric", month: "short", day: "numeric", weekday: "long" })} 10:00 – 10:45`;
         }),
         packageTier: jobForm.packageTier,
-        screeningQuestions: jobForm.screeningQuestions,
+        screeningQuestions: combinedQuestions,
       };
       let { data, error } = await supabase
         .from("jobs")
@@ -1331,15 +1401,15 @@ export default function App() {
         return;
       }
       const saved = rowToJob(data);
-      if ((!saved.screeningQuestions || saved.screeningQuestions.length === 0) && jobForm.screeningQuestions.length > 0) {
-        saved.screeningQuestions = jobForm.screeningQuestions;
+      if ((!saved.screeningQuestions || saved.screeningQuestions.length === 0) && combinedQuestions.length > 0) {
+        saved.screeningQuestions = combinedQuestions;
       }
       setJobs((prev) => [saved, ...prev]);
       setSelectedEmployerJobId(saved.id);
       setJobModalOpen(false);
       setEditingJob(null);
 
-      const qCount = jobForm.screeningQuestions.length;
+      const qCount = combinedQuestions.length;
       pushNotification(
         {
           recipientRole: "employer",
@@ -1734,7 +1804,7 @@ export default function App() {
               {/* Search & Filter Bar */}
               <div className="mt-8 rounded-2xl bg-white p-4 sm:p-5 text-[#1C352D] shadow-xl border border-[#DCE7E2]">
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-12">
-                  <div className="lg:col-span-4 relative">
+                  <div className="lg:col-span-5 relative">
                     <Search className="absolute left-3.5 top-3.5 h-4 w-4 text-[#4A7C6F]" />
                     <input
                       type="text"
@@ -1745,7 +1815,7 @@ export default function App() {
                     />
                   </div>
 
-                  <div className="lg:col-span-2">
+                  <div className="lg:col-span-3">
                     <select
                       value={locationFilter}
                       onChange={(e) => setLocationFilter(e.target.value)}
@@ -1769,19 +1839,6 @@ export default function App() {
                       <option value="Távmunka">{workModeLabel("Távmunka")}</option>
                       <option value="Hibrid">{workModeLabel("Hibrid")}</option>
                       <option value="Irodai">{workModeLabel("Irodai")}</option>
-                    </select>
-                  </div>
-
-                  <div className="lg:col-span-2">
-                    <select
-                      value={experienceFilter}
-                      onChange={(e) => setExperienceFilter(e.target.value)}
-                      className="w-full rounded-xl border border-[#DCE7E2] bg-[#F3F6F4] px-3 py-2.5 text-sm text-[#1C352D] focus:border-[#4A7C6F] focus:outline-none"
-                    >
-                      <option value="Összes">{tr({ en: "🎓 Experience level", hu: "🎓 Tapasztalati szint" })}</option>
-                      <option value="Junior">Junior</option>
-                      <option value="Medior">Medior</option>
-                      <option value="Senior">Senior</option>
                     </select>
                   </div>
 
@@ -1901,7 +1958,7 @@ export default function App() {
                         </div>
                       </div>
 
-                      {/* Tags: Location, Mode, Level, Salary */}
+                      {/* Tags: Location, Mode, Salary (optional) */}
                       <div className="mt-4 flex flex-wrap items-center gap-2">
                         <span className="inline-flex items-center gap-1 rounded-lg bg-[#F3F6F4] px-2.5 py-1 text-xs font-medium text-[#1C352D]">
                           <MapPin className="h-3.5 w-3.5 text-[#4A7C6F]" />
@@ -1910,12 +1967,15 @@ export default function App() {
                         <span className="inline-flex items-center gap-1 rounded-lg bg-[#F3F6F4] px-2.5 py-1 text-xs font-medium text-[#1C352D]">
                           {workModeLabel(job.workMode)}
                         </span>
-                        <span className="inline-flex items-center gap-1 rounded-lg bg-[#F3F6F4] px-2.5 py-1 text-xs font-medium text-[#1C352D]">
-                          {job.experienceLevel} {tr({ en: "level", hu: "szint" })}
-                        </span>
-                        <span className="inline-flex items-center gap-1 rounded-lg bg-[#D1E2DC]/70 px-3 py-1 text-xs font-bold text-[#1C352D]">
-                          {job.salaryRange}
-                        </span>
+                        {job.salaryRange ? (
+                          <span className="inline-flex items-center gap-1 rounded-lg bg-[#D1E2DC]/70 px-3 py-1 text-xs font-bold text-[#1C352D]">
+                            {job.salaryRange}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-lg bg-[#F3F6F4] px-3 py-1 text-xs font-medium text-[#64748B]">
+                            {tr({ en: "Salary: negotiable", hu: "Bérezés: megegyezés szerint" })}
+                          </span>
+                        )}
                       </div>
 
                       <p className="mt-3 text-xs sm:text-sm text-[#1C352D]/75 line-clamp-2 leading-relaxed">
@@ -2193,7 +2253,8 @@ export default function App() {
                             {job?.title}
                           </h3>
                           <p className="text-xs text-[#64748B] mt-0.5">
-                            {job?.location} · {job?.workMode ? workModeLabel(job.workMode) : ""} · {job?.salaryRange}
+                            {job?.location} · {job?.workMode ? workModeLabel(job.workMode) : ""}
+                            {job?.salaryRange ? ` · ${job.salaryRange}` : ""}
                           </p>
                         </div>
 
@@ -2605,6 +2666,122 @@ export default function App() {
                   </div>
                 </div>
               </div>
+
+              {/* Honest General Motivation ("Ki vagyok én igazán?") */}
+              <div className="lg:col-span-12 rounded-3xl bg-white p-6 sm:p-8 shadow-xs border border-[#DCE7E2] space-y-5">
+                <div className="border-b border-[#F3F6F4] pb-4">
+                  <span className="rounded-full bg-[#D1E2DC] px-3 py-1 text-[11px] font-bold text-[#1C352D]">
+                    {tr({
+                      en: "No fake per-company cover letters",
+                      hu: "Nincsenek cégre szabott sablon motivációs levelek",
+                    })}
+                  </span>
+                  <h2 className="font-display text-xl font-extrabold text-[#1C352D] mt-2">
+                    {tr({
+                      en: "Who am I really? — Honest general introduction",
+                      hu: "Ki vagyok én igazán? — Általános, őszinte motivációs levél",
+                    })}
+                  </h2>
+                  <p className="text-xs text-[#64748B] mt-1">
+                    {tr({
+                      en: "Write once what genuinely motivates you, what gives you energy, and what drains you. Employers see this together with your CV so you meet the right fit.",
+                      hu: "Írd le egyszer őszintén, mi motivál téged, mit szeretsz a munkában és mit nem — így a munkáltató tényleg téged ismer meg a CV-d mellett.",
+                    })}
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-[#1C352D] mb-1">
+                    {tr({
+                      en: "General motivation & what kind of environment brings out your best",
+                      hu: "Általános motiváció (mi hajt téged a munkában, milyen közegben vagy elemében)",
+                    })}
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={candidateProfile.generalMotivation ?? ""}
+                    onChange={(e) =>
+                      setCandidateProfile({
+                        ...candidateProfile,
+                        generalMotivation: e.target.value,
+                      })
+                    }
+                    placeholder={tr({
+                      en: "e.g. I enjoy building practical things people actually use, working in a calm team where questions are answered openly...",
+                      hu: "Pl. Akkor működöm a legjobban, ha látom a munkám értelmét, egyenes a kommunikáció, és van tere az önálló megoldásoknak...",
+                    })}
+                    className="w-full rounded-xl border border-[#DCE7E2] bg-[#F3F6F4] p-3.5 text-sm"
+                  />
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-xs font-bold text-[#15803D] mb-1">
+                      {tr({
+                        en: "What I enjoy / what energizes me at work",
+                        hu: "Amit szeretek csinálni / ami feltölt",
+                      })}
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={candidateProfile.workLikes ?? ""}
+                      onChange={(e) =>
+                        setCandidateProfile({
+                          ...candidateProfile,
+                          workLikes: e.target.value,
+                        })
+                      }
+                      placeholder={tr({
+                        en: "e.g. Deep focus work, mentoring juniors, clear ownership, solving messy problems...",
+                        hu: "Pl. Elmélyült problémamegoldás, közvetlen ügyfélkapcsolat, rendszerezés, átlátható felelősség...",
+                      })}
+                      className="w-full rounded-xl border border-[#DCE7E2] bg-[#F3F6F4] p-3.5 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-[#BE123C] mb-1">
+                      {tr({
+                        en: "What I dislike / what drains me",
+                        hu: "Amit nem szeretek / ami leszív",
+                      })}
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={candidateProfile.workDislikes ?? ""}
+                      onChange={(e) =>
+                        setCandidateProfile({
+                          ...candidateProfile,
+                          workDislikes: e.target.value,
+                        })
+                      }
+                      placeholder={tr({
+                        en: "e.g. Endless status meetings, micromanagement, vague expectations...",
+                        hu: "Pl. Felesleges státuszmeetingek, mikromenedzsment, állandó kapkodás egyeztetés nélkül...",
+                      })}
+                      className="w-full rounded-xl border border-[#DCE7E2] bg-[#F3F6F4] p-3.5 text-sm"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Disguised Leadership & Communication Personality Assessment */}
+              <div className="lg:col-span-12">
+                <PersonalityAssessment
+                  profile={candidateProfile.personalityProfile}
+                  onComplete={(p) => {
+                    setCandidateProfile((prev) => ({
+                      ...prev,
+                      personalityProfile: p,
+                    }));
+                    showToast(
+                      tr({
+                        en: "Your work-style profile is saved and attached to your applications!",
+                        hu: "A munkastílus-profilod elkészült és elmentődött!",
+                      })
+                    );
+                  }}
+                />
+              </div>
             </div>
           )}
         </main>
@@ -2642,15 +2819,15 @@ export default function App() {
                       company: employerAccount.company,
                       location: "Budapest",
                       workMode: "Hibrid",
-                      experienceLevel: "Senior",
-                      salaryRange: "Bruttó 1 150 000 – 1 400 000 Ft / hó",
-                      salaryMin: 1150000,
-                      salaryMax: 1400000,
+                      salaryMinText: "",
+                      salaryMaxText: "",
+                      salaryCurrency: "Ft",
                       description: "",
-                      requirementsText:
-                        "React és TypeScript magas szintű ismerete\nDesign System szemlélet\nAgilis csapatmunka",
+                      requirementsText: "",
+                      benefitsText: "",
                       packageTier: "Pro Transparent ATS (59 900 Ft)",
-                      screeningQuestions: [],
+                      basicCriteria: { ...DEFAULT_BASIC_CRITERIA },
+                      customQuestions: [],
                     });
                     setJobModalOpen(true);
                   }}
@@ -2820,6 +2997,12 @@ export default function App() {
                               )}
                             </div>
 
+                            {(app.candidatePersonalityProfile || app.candidateGeneralMotivation) && (
+                              <span className="inline-flex items-center gap-1 rounded-md bg-[#D1E2DC]/60 px-2 py-0.5 text-[10px] font-bold text-[#1C352D]">
+                                {tr({ en: "✓ Personal & style profile", hu: "✓ Személyes & stílusprofil" })}
+                              </span>
+                            )}
+
                             {/* Skills chips */}
                             <div className="flex flex-wrap gap-1">
                               {app.candidateSkills.slice(0, 3).map((sk) => (
@@ -2944,6 +3127,11 @@ export default function App() {
                         >
                           {STATUS_CONFIG_L[app.status].shortLabel}
                         </span>
+                        {(app.candidatePersonalityProfile || app.candidateGeneralMotivation) && (
+                          <span className="rounded-xl bg-[#F3F6F4] px-2.5 py-1 text-[11px] font-bold text-[#4A7C6F]">
+                            {tr({ en: "✓ Personal profile", hu: "✓ Személyes profil" })}
+                          </span>
+                        )}
                       </div>
                       <h3 className="font-display text-lg font-extrabold text-[#1C352D]">
                         {app.candidateName}
@@ -3053,7 +3241,8 @@ export default function App() {
                       {job.title}
                     </h3>
                     <p className="text-xs text-[#64748B]">
-                      {job.company} · {job.location} · {job.salaryRange}
+                      {job.company} · {job.location}
+                      {job.salaryRange ? ` · ${job.salaryRange}` : ""}
                     </p>
                   </div>
 
@@ -3062,19 +3251,24 @@ export default function App() {
                       type="button"
                       onClick={() => {
                         setEditingJob(job);
+                        const parsed = splitScreeningQuestions(job.screeningQuestions);
                         setJobForm({
                           title: job.title,
                           company: job.company,
                           location: job.location,
                           workMode: job.workMode,
-                          experienceLevel: job.experienceLevel,
-                          salaryRange: job.salaryRange,
-                          salaryMin: job.salaryMin,
-                          salaryMax: job.salaryMax,
+                          salaryMinText: job.salaryMin > 0 ? String(job.salaryMin) : "",
+                          salaryMaxText: job.salaryMax > 0 ? String(job.salaryMax) : "",
+                          salaryCurrency:
+                            job.salaryRange.includes("EUR") || job.salaryRange.includes("€")
+                              ? "EUR"
+                              : "Ft",
                           description: job.description,
                           requirementsText: job.requirements.join("\n"),
+                          benefitsText: job.benefits.join("\n"),
                           packageTier: job.packageTier ?? "Pro Transparent ATS (59 900 Ft)",
-                          screeningQuestions: job.screeningQuestions ?? [],
+                          basicCriteria: parsed.basic,
+                          customQuestions: parsed.custom,
                         });
                         setJobModalOpen(true);
                       }}
@@ -3236,7 +3430,21 @@ export default function App() {
                       return;
                     }
                     setEditingJob(null);
-                    setJobForm((prev) => ({ ...prev, packageTier: pkg.tier }));
+                    setJobForm({
+                      title: "",
+                      company: employerAccount.company,
+                      location: "Budapest",
+                      workMode: "Hibrid",
+                      salaryMinText: "",
+                      salaryMaxText: "",
+                      salaryCurrency: "Ft",
+                      description: "",
+                      requirementsText: "",
+                      benefitsText: "",
+                      packageTier: pkg.tier,
+                      basicCriteria: { ...DEFAULT_BASIC_CRITERIA },
+                      customQuestions: [],
+                    });
                     setJobModalOpen(true);
                   }}
                   className={`mt-8 w-full rounded-2xl py-3.5 text-xs sm:text-sm font-extrabold transition cursor-pointer ${
@@ -3345,14 +3553,17 @@ export default function App() {
 
             <div className="p-6 space-y-5 max-h-[78vh] overflow-y-auto">
               <div className="flex flex-wrap gap-2">
-                <span className="rounded-xl bg-[#D1E2DC] px-3 py-1.5 text-xs font-extrabold text-[#1C352D]">
-                  💰 {selectedJobDetail.salaryRange}
-                </span>
+                {selectedJobDetail.salaryRange ? (
+                  <span className="rounded-xl bg-[#D1E2DC] px-3 py-1.5 text-xs font-extrabold text-[#1C352D]">
+                    💰 {selectedJobDetail.salaryRange}
+                  </span>
+                ) : (
+                  <span className="rounded-xl bg-[#F3F6F4] px-3 py-1.5 text-xs font-semibold text-[#64748B]">
+                    💰 {tr({ en: "Salary: negotiable", hu: "Bérezés: megegyezés szerint" })}
+                  </span>
+                )}
                 <span className="rounded-xl bg-[#F3F6F4] px-3 py-1.5 text-xs font-semibold text-[#1C352D]">
                   📍 {selectedJobDetail.location} ({workModeLabel(selectedJobDetail.workMode)})
-                </span>
-                <span className="rounded-xl bg-[#F3F6F4] px-3 py-1.5 text-xs font-semibold text-[#1C352D]">
-                  🎓 {selectedJobDetail.experienceLevel} {tr({ en: "level", hu: "szint" })}
                 </span>
               </div>
 
@@ -3937,7 +4148,7 @@ export default function App() {
       {/* 5. CANDIDATE ANSWERS, PROFILE & CV MODAL (FOR HR) */}
       {selectedCandidateModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
-          <div className="w-full max-w-xl rounded-3xl bg-white p-6 sm:p-8 shadow-2xl border border-[#DCE7E2] space-y-5 my-8">
+          <div className="w-full max-w-2xl rounded-3xl bg-white p-6 sm:p-8 shadow-2xl border border-[#DCE7E2] space-y-5 my-8 max-h-[88vh] overflow-y-auto">
             <div className="flex items-start justify-between">
               <div>
                 {(selectedCandidateModal.screeningAnswers?.length ?? 0) > 0 && (
@@ -4007,6 +4218,52 @@ export default function App() {
               <strong>{tr({ en: "About:", hu: "Bemutatkozás:" })}</strong> {selectedCandidateModal.candidateBio}
             </div>
 
+            {(selectedCandidateModal.candidateGeneralMotivation ||
+              selectedCandidateModal.candidateWorkLikes ||
+              selectedCandidateModal.candidateWorkDislikes) && (
+              <div className="rounded-2xl bg-[#F3F6F4] p-4 border border-[#DCE7E2] space-y-3 text-xs">
+                <div className="font-bold text-[#4A7C6F] uppercase tracking-wider">
+                  {tr({
+                    en: "Who they really are — general motivation",
+                    hu: "Ki ő igazán — általános motivációs levél",
+                  })}
+                </div>
+                {selectedCandidateModal.candidateGeneralMotivation && (
+                  <p className="text-[#1C352D] leading-relaxed">
+                    {selectedCandidateModal.candidateGeneralMotivation}
+                  </p>
+                )}
+                {(selectedCandidateModal.candidateWorkLikes ||
+                  selectedCandidateModal.candidateWorkDislikes) && (
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    {selectedCandidateModal.candidateWorkLikes && (
+                      <div className="rounded-xl bg-white p-3 border border-[#DCE7E2] space-y-1">
+                        <div className="text-[11px] font-bold text-[#15803D]">
+                          {tr({ en: "What energizes them", hu: "Amit szeret / ami feltölti" })}
+                        </div>
+                        <p className="text-[#1C352D]/85">{selectedCandidateModal.candidateWorkLikes}</p>
+                      </div>
+                    )}
+                    {selectedCandidateModal.candidateWorkDislikes && (
+                      <div className="rounded-xl bg-white p-3 border border-[#DCE7E2] space-y-1">
+                        <div className="text-[11px] font-bold text-[#BE123C]">
+                          {tr({ en: "What drains them", hu: "Amit nem szeret / ami leszívja" })}
+                        </div>
+                        <p className="text-[#1C352D]/85">{selectedCandidateModal.candidateWorkDislikes}</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {selectedCandidateModal.candidatePersonalityProfile && (
+              <PersonalityProfileCard
+                profile={selectedCandidateModal.candidatePersonalityProfile}
+                compact
+              />
+            )}
+
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#F3F6F4]">
               <button
                 type="button"
@@ -4067,7 +4324,7 @@ export default function App() {
                   required
                   value={jobForm.title}
                   onChange={(e) => setJobForm({ ...jobForm, title: e.target.value })}
-                  placeholder={tr({ en: "e.g. Senior Frontend Developer", hu: "Pl. Senior Frontend Fejlesztő" })}
+                  placeholder={tr({ en: "e.g. Senior Frontend Developer, Accountant", hu: "Pl. Senior Frontend Fejlesztő, Könyvelő" })}
                   className="w-full rounded-xl border border-[#DCE7E2] bg-[#F3F6F4] px-3.5 py-2 text-xs"
                 />
               </div>
@@ -4083,52 +4340,54 @@ export default function App() {
               </div>
               <div>
                 <label className="block text-xs font-bold text-[#1C352D] mb-1">
-                  {tr({ en: "Public salary range *", hu: "Nyilvános bérsáv *" })}
+                  {tr({ en: "Work mode", hu: "Munkavégzés módja" })}
                 </label>
-                <input
-                  type="text"
-                  required
-                  value={jobForm.salaryRange}
-                  onChange={(e) => setJobForm({ ...jobForm, salaryRange: e.target.value })}
-                  className="w-full rounded-xl border border-[#DCE7E2] bg-[#F3F6F4] px-3.5 py-2 text-xs"
-                />
+                <select
+                  value={jobForm.workMode}
+                  onChange={(e) =>
+                    setJobForm({
+                      ...jobForm,
+                      workMode: e.target.value as "Távmunka" | "Hibrid" | "Irodai",
+                    })
+                  }
+                  className="w-full rounded-xl border border-[#DCE7E2] bg-[#F3F6F4] px-3 py-2 text-xs"
+                >
+                  <option value="Hibrid">{workModeLabel("Hibrid")}</option>
+                  <option value="Távmunka">{workModeLabel("Távmunka")}</option>
+                  <option value="Irodai">{workModeLabel("Irodai")}</option>
+                </select>
               </div>
               <div>
                 <label className="block text-xs font-bold text-[#1C352D] mb-1">
-                  {tr({ en: "Work mode & level", hu: "Munkavégzés módja & Szint" })}
+                  {tr({ en: "Salary range (optional)", hu: "Bérsáv (opcionális)" })}
                 </label>
-                <div className="flex gap-2">
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="number"
+                    min={0}
+                    value={jobForm.salaryMinText}
+                    onChange={(e) => setJobForm({ ...jobForm, salaryMinText: e.target.value })}
+                    placeholder={tr({ en: "Min", hu: "Min" })}
+                    className="w-full rounded-xl border border-[#DCE7E2] bg-[#F3F6F4] px-2.5 py-2 text-xs"
+                  />
+                  <span className="text-xs text-[#64748B]">–</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={jobForm.salaryMaxText}
+                    onChange={(e) => setJobForm({ ...jobForm, salaryMaxText: e.target.value })}
+                    placeholder={tr({ en: "Max", hu: "Max" })}
+                    className="w-full rounded-xl border border-[#DCE7E2] bg-[#F3F6F4] px-2.5 py-2 text-xs"
+                  />
                   <select
-                    value={jobForm.workMode}
+                    value={jobForm.salaryCurrency}
                     onChange={(e) =>
-                      setJobForm({
-                        ...jobForm,
-                        workMode: e.target.value as "Távmunka" | "Hibrid" | "Irodai",
-                      })
+                      setJobForm({ ...jobForm, salaryCurrency: e.target.value as "Ft" | "EUR" })
                     }
-                    className="flex-1 rounded-xl border border-[#DCE7E2] bg-[#F3F6F4] px-2 py-2 text-xs"
+                    className="rounded-xl border border-[#DCE7E2] bg-[#F3F6F4] px-2 py-2 text-xs font-bold"
                   >
-                    <option value="Hibrid">{workModeLabel("Hibrid")}</option>
-                    <option value="Távmunka">{workModeLabel("Távmunka")}</option>
-                    <option value="Irodai">{workModeLabel("Irodai")}</option>
-                  </select>
-                  <select
-                    value={jobForm.experienceLevel}
-                    onChange={(e) =>
-                      setJobForm({
-                        ...jobForm,
-                        experienceLevel: e.target.value as
-                          | "Junior"
-                          | "Medior"
-                          | "Senior"
-                          | "Lead",
-                      })
-                    }
-                    className="flex-1 rounded-xl border border-[#DCE7E2] bg-[#F3F6F4] px-2 py-2 text-xs"
-                  >
-                    <option value="Junior">Junior</option>
-                    <option value="Medior">Medior</option>
-                    <option value="Senior">Senior</option>
+                    <option value="Ft">Ft</option>
+                    <option value="EUR">EUR</option>
                   </select>
                 </div>
               </div>
@@ -4147,10 +4406,41 @@ export default function App() {
               />
             </div>
 
-            {/* Unique Concrete Screening Questions Builder */}
+            <div className="grid gap-3.5 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-bold text-[#1C352D] mb-1">
+                  {tr({ en: "Tasks & expectations (one per line)", hu: "Feladatok & elvárások (soronként egy)" })}
+                </label>
+                <textarea
+                  rows={3}
+                  value={jobForm.requirementsText}
+                  onChange={(e) => setJobForm({ ...jobForm, requirementsText: e.target.value })}
+                  placeholder={tr({ en: "e.g. Daily client communication\nManaging monthly reports", hu: "Pl. Napi kapcsolattartás ügyfelekkel\nHavi riportok készítése" })}
+                  className="w-full rounded-xl border border-[#DCE7E2] bg-[#F3F6F4] p-3 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#1C352D] mb-1">
+                  {tr({ en: "What we offer (optional, one per line)", hu: "Amit kínálunk (opcionális, soronként egy)" })}
+                </label>
+                <textarea
+                  rows={3}
+                  value={jobForm.benefitsText}
+                  onChange={(e) => setJobForm({ ...jobForm, benefitsText: e.target.value })}
+                  placeholder={tr({ en: "e.g. Flexible working hours\nTraining budget", hu: "Pl. Rugalmas munkaidő\nKépzési keret" })}
+                  className="w-full rounded-xl border border-[#DCE7E2] bg-[#F3F6F4] p-3 text-xs"
+                />
+              </div>
+            </div>
+
+            {/* 2-part Basic Requirements + up to 3 Custom Questions Builder */}
             <ScreeningBuilder
-              questions={jobForm.screeningQuestions}
-              onChange={(qs) => setJobForm({ ...jobForm, screeningQuestions: qs })}
+              basic={jobForm.basicCriteria}
+              onBasicChange={(bc) => setJobForm({ ...jobForm, basicCriteria: bc })}
+              customQuestions={jobForm.customQuestions}
+              onCustomChange={(cq) => setJobForm({ ...jobForm, customQuestions: cq })}
+              workMode={jobForm.workMode}
+              hasSalary={Boolean(jobForm.salaryMinText.trim() || jobForm.salaryMaxText.trim())}
             />
 
             {/* Simulated Package & Payment Selector */}

@@ -32,7 +32,7 @@ const T = {
       ],
       [
         "Clear expectations before you apply",
-        "You see the salary range, office days, and must-have requirements up front — before spending an hour tailoring a cover letter.",
+        "You see the office policy, must-have requirements, and — when listed — the salary range before spending an hour tailoring a cover letter.",
       ],
       [
         "Honest notice if something doesn't fit",
@@ -127,7 +127,7 @@ const T = {
       ],
       [
         "Mindent előre látsz, mielőtt jelentkezel",
-        "Látod a bérsávot, a bejárási elvárást és a konkrét feltételeket — nem utólag derül ki, ha valami nem passzol.",
+        "Még a jelentkezés előtt látod a bejárási elvárást, a konkrét feltételeket és — ha meg van adva — a bérsávot.",
       ],
       [
         "Azonnali, őszinte jelzés eltérésnél",

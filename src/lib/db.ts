@@ -6,6 +6,7 @@ import type {
   JobPosting,
   NotificationLog,
 } from "../data/mockData";
+import type { PersonalityProfile } from "./personality";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Row = Record<string, any>;
@@ -39,6 +40,10 @@ export interface ProfileRow {
   bio: string | null;
   cv_path: string | null;
   experience_history: CandidateProfile["experienceHistory"] | null;
+  general_motivation?: string | null;
+  work_likes?: string | null;
+  work_dislikes?: string | null;
+  personality_profile?: PersonalityProfile | null;
   company_name: string | null;
   company_logo_text: string | null;
   reliability_rate: number | null;
@@ -58,7 +63,7 @@ export function rowToJob(r: Row): JobPosting {
     companyLogoText: r.company_logo_text || (r.company ?? "").slice(0, 2).toUpperCase(),
     location: r.location ?? "",
     workMode: r.work_mode ?? "Hibrid",
-    experienceLevel: r.experience_level ?? "Medior",
+    experienceLevel: r.experience_level ?? undefined,
     salaryRange: r.salary_range ?? "",
     salaryMin: r.salary_min ?? 0,
     salaryMax: r.salary_max ?? 0,
@@ -101,6 +106,9 @@ export function jobToRow(j: Partial<JobPosting>): Row {
 
 // ---------- APPLICATIONS ----------
 export const APP_SELECT =
+  "*, candidate:profiles!applications_candidate_id_fkey(name, title, email, phone, location, experience_years, skills, bio, cv_path, general_motivation, work_likes, work_dislikes, personality_profile)";
+
+const APP_SELECT_FALLBACK =
   "*, candidate:profiles!applications_candidate_id_fkey(name, title, email, phone, location, experience_years, skills, bio, cv_path)";
 
 export function rowToApp(r: Row): ApplicationItem {
@@ -130,6 +138,10 @@ export function rowToApp(r: Row): ApplicationItem {
     noShowReason: r.no_show_reason ?? undefined,
     candidateInternalWarning: r.candidate_internal_warning ?? undefined,
     candidateCvPath: c.cv_path ?? undefined,
+    candidateGeneralMotivation: c.general_motivation ?? "",
+    candidateWorkLikes: c.work_likes ?? "",
+    candidateWorkDislikes: c.work_dislikes ?? "",
+    candidatePersonalityProfile: c.personality_profile ?? null,
     screeningAnswers: Array.isArray(r.screening_answers) ? r.screening_answers : [],
     timeline: Array.isArray(r.timeline) ? r.timeline : [],
   };
@@ -198,11 +210,15 @@ export function profileToCandidate(p: ProfileRow, warnings: string[] = []): Cand
         : "100% Megbízható Jelölt",
     internalWarnings: warnings,
     experienceHistory: Array.isArray(p.experience_history) ? p.experience_history : [],
+    generalMotivation: p.general_motivation ?? "",
+    workLikes: p.work_likes ?? "",
+    workDislikes: p.work_dislikes ?? "",
+    personalityProfile: p.personality_profile ?? null,
   };
 }
 
-export function candidateToProfileRow(c: CandidateProfile): Row {
-  return {
+export function candidateToProfileRow(c: CandidateProfile, includeExtended = true): Row {
+  const base: Row = {
     name: c.name,
     title: c.title,
     phone: c.phone,
@@ -213,6 +229,13 @@ export function candidateToProfileRow(c: CandidateProfile): Row {
     bio: c.bio,
     experience_history: c.experienceHistory,
   };
+  if (includeExtended) {
+    base.general_motivation = c.generalMotivation ?? "";
+    base.work_likes = c.workLikes ?? "";
+    base.work_dislikes = c.workDislikes ?? "";
+    base.personality_profile = c.personalityProfile ?? null;
+  }
+  return base;
 }
 
 // ---------- QUERIES ----------
@@ -235,10 +258,18 @@ export async function fetchJobs(): Promise<JobPosting[]> {
 }
 
 export async function fetchApplications(): Promise<ApplicationItem[]> {
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from("applications")
     .select(APP_SELECT)
     .order("applied_at", { ascending: false });
+  if (error) {
+    const retry = await supabase
+      .from("applications")
+      .select(APP_SELECT_FALLBACK)
+      .order("applied_at", { ascending: false });
+    data = retry.data;
+    error = retry.error;
+  }
   if (error) {
     console.error(error);
     return [];

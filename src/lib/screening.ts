@@ -1,11 +1,20 @@
 export type ScreeningQuestionType = "yes_no" | "single_choice" | "min_number" | "short_text";
 
+export type ScreeningPresetKey =
+  | "experience"
+  | "language"
+  | "office_days"
+  | "license"
+  | "clean_record"
+  | "salary_fit";
+
 export interface ScreeningQuestion {
   id: string;
   question: string;
   type: ScreeningQuestionType;
   required: boolean;
   isDealbreaker: boolean;
+  presetKey?: ScreeningPresetKey;
   expectedYesNo?: "yes" | "no";
   options?: string[];
   acceptedOptions?: string[];
@@ -13,6 +22,268 @@ export interface ScreeningQuestion {
   maxValue?: number;
   unit?: string;
   rejectionMessage?: string;
+}
+
+export interface BasicCriteriaState {
+  experienceEnabled: boolean;
+  experienceMinYears: number;
+  experienceDealbreaker: boolean;
+
+  languageEnabled: boolean;
+  languageName: string;
+  languageMinLevel: "A2" | "B1" | "B2" | "C1";
+  languageDealbreaker: boolean;
+
+  officeDaysEnabled: boolean;
+  officeMinDays: number;
+  officeDaysDealbreaker: boolean;
+
+  licenseMode: "none" | "B" | "other";
+  licenseOther: string;
+  licenseDealbreaker: boolean;
+
+  cleanRecordEnabled: boolean;
+  cleanRecordDealbreaker: boolean;
+
+  salaryFitEnabled: boolean;
+  salaryFitDealbreaker: boolean;
+}
+
+export const DEFAULT_BASIC_CRITERIA: BasicCriteriaState = {
+  experienceEnabled: false,
+  experienceMinYears: 2,
+  experienceDealbreaker: true,
+
+  languageEnabled: false,
+  languageName: "",
+  languageMinLevel: "B2",
+  languageDealbreaker: true,
+
+  officeDaysEnabled: false,
+  officeMinDays: 3,
+  officeDaysDealbreaker: true,
+
+  licenseMode: "none",
+  licenseOther: "",
+  licenseDealbreaker: true,
+
+  cleanRecordEnabled: false,
+  cleanRecordDealbreaker: true,
+
+  salaryFitEnabled: false,
+  salaryFitDealbreaker: true,
+};
+
+const LEVEL_ORDER: Array<"A2" | "B1" | "B2" | "C1"> = ["A2", "B1", "B2", "C1"];
+const LEVEL_OPTION_LABELS = ["A2", "B1", "B2", "C1/C2"];
+
+export function basicCriteriaToQuestions(
+  basic: BasicCriteriaState,
+  opts: { workMode: string; hasSalary: boolean; salaryLabel?: string; lang: "en" | "hu" }
+): ScreeningQuestion[] {
+  const out: ScreeningQuestion[] = [];
+  const { lang } = opts;
+
+  if (basic.experienceEnabled) {
+    const years = Math.max(1, Number(basic.experienceMinYears) || 1);
+    out.push({
+      id: "basic-experience",
+      presetKey: "experience",
+      question:
+        lang === "hu"
+          ? "Hány év releváns szakmai tapasztalattal rendelkezel ezen a területen?"
+          : "How many years of relevant experience do you have in this field?",
+      type: "min_number",
+      required: true,
+      isDealbreaker: basic.experienceDealbreaker,
+      minValue: years,
+      unit: lang === "hu" ? "év" : "years",
+      rejectionMessage:
+        lang === "hu"
+          ? `Ehhez a pozícióhoz legalább ${years} év releváns szakmai tapasztalat szükséges.`
+          : `This role requires at least ${years} year(s) of relevant experience.`,
+    });
+  }
+
+  if (basic.languageEnabled) {
+    const langName =
+      basic.languageName.trim() || (lang === "hu" ? "angol" : "English");
+    const minIdx = Math.max(0, LEVEL_ORDER.indexOf(basic.languageMinLevel));
+    const acceptedOptions = LEVEL_OPTION_LABELS.slice(minIdx);
+    out.push({
+      id: "basic-language",
+      presetKey: "language",
+      question:
+        lang === "hu"
+          ? `Milyen szinten beszélsz ${langName} nyelven?`
+          : `What is your working level in ${langName}?`,
+      type: "single_choice",
+      required: true,
+      isDealbreaker: basic.languageDealbreaker,
+      options: LEVEL_OPTION_LABELS,
+      acceptedOptions,
+      rejectionMessage:
+        lang === "hu"
+          ? `Ehhez a munkakörhöz legalább ${basic.languageMinLevel} szintű ${langName} nyelvtudás szükséges.`
+          : `This role requires at least ${basic.languageMinLevel}-level ${langName} proficiency.`,
+    });
+  }
+
+  if (basic.officeDaysEnabled && opts.workMode !== "Távmunka") {
+    const days = Math.min(5, Math.max(1, Number(basic.officeMinDays) || 1));
+    out.push({
+      id: "basic-office-days",
+      presetKey: "office_days",
+      question:
+        lang === "hu"
+          ? "Hány napot tudsz hetente az irodából dolgozni?"
+          : "How many days per week can you work on-site from the office?",
+      type: "min_number",
+      required: true,
+      isDealbreaker: basic.officeDaysDealbreaker,
+      minValue: days,
+      unit: lang === "hu" ? "nap/hét" : "days/week",
+      rejectionMessage:
+        lang === "hu"
+          ? `Ennél a pozíciónál legalább heti ${days} irodai jelenlét szükséges.`
+          : `This role requires at least ${days} on-site office day(s) per week.`,
+    });
+  }
+
+  if (basic.licenseMode !== "none") {
+    const cat =
+      basic.licenseMode === "B"
+        ? lang === "hu"
+          ? "B kategóriás"
+          : "Category B"
+        : basic.licenseOther.trim() || (lang === "hu" ? "érvényes" : "valid");
+    out.push({
+      id: "basic-license",
+      presetKey: "license",
+      question:
+        lang === "hu"
+          ? `Rendelkezel érvényes ${cat} jogosítvánnyal?`
+          : `Do you hold a valid ${cat} driving license?`,
+      type: "yes_no",
+      required: true,
+      isDealbreaker: basic.licenseDealbreaker,
+      expectedYesNo: "yes",
+      rejectionMessage:
+        lang === "hu"
+          ? `A munkakör betöltéséhez érvényes ${cat} jogosítvány szükséges.`
+          : `A valid ${cat} driving license is required for this role.`,
+    });
+  }
+
+  if (basic.cleanRecordEnabled) {
+    out.push({
+      id: "basic-clean-record",
+      presetKey: "clean_record",
+      question:
+        lang === "hu"
+          ? "Rendelkezel (vagy belépésig ki tudsz váltani) tiszta erkölcsi bizonyítvánnyal?"
+          : "Do you have (or can you provide before start) a clean criminal record certificate?",
+      type: "yes_no",
+      required: true,
+      isDealbreaker: basic.cleanRecordDealbreaker,
+      expectedYesNo: "yes",
+      rejectionMessage:
+        lang === "hu"
+          ? "A pozíció betöltéséhez tiszta erkölcsi bizonyítvány bemutatása szükséges."
+          : "A clean criminal record certificate is mandatory for this position.",
+    });
+  }
+
+  if (basic.salaryFitEnabled && opts.hasSalary) {
+    const rangeHint = opts.salaryLabel ? ` (${opts.salaryLabel})` : "";
+    out.push({
+      id: "basic-salary-fit",
+      presetKey: "salary_fit",
+      question:
+        lang === "hu"
+          ? `A bérigényed belefér a megadott bérsávba${rangeHint}?`
+          : `Does your salary expectation fit within the listed range${rangeHint}?`,
+      type: "yes_no",
+      required: true,
+      isDealbreaker: basic.salaryFitDealbreaker,
+      expectedYesNo: "yes",
+      rejectionMessage:
+        lang === "hu"
+          ? "A jelenlegi keretünk sajnos nem teszi lehetővé a megadott bérsávon túli ajánlatot."
+          : "Unfortunately our budget for this position cannot exceed the listed salary range.",
+    });
+  }
+
+  return out;
+}
+
+export function splitScreeningQuestions(
+  questions: ScreeningQuestion[] | undefined
+): { basic: BasicCriteriaState; custom: ScreeningQuestion[] } {
+  const basic: BasicCriteriaState = { ...DEFAULT_BASIC_CRITERIA };
+  const custom: ScreeningQuestion[] = [];
+
+  for (const q of questions ?? []) {
+    const key =
+      q.presetKey ??
+      (q.id === "basic-experience"
+        ? "experience"
+        : q.id === "basic-language"
+          ? "language"
+          : q.id === "basic-office-days"
+            ? "office_days"
+            : q.id === "basic-license"
+              ? "license"
+              : q.id === "basic-clean-record"
+                ? "clean_record"
+                : q.id === "basic-salary-fit"
+                  ? "salary_fit"
+                  : undefined);
+
+    if (key === "experience") {
+      basic.experienceEnabled = true;
+      basic.experienceMinYears = q.minValue ?? 2;
+      basic.experienceDealbreaker = q.isDealbreaker;
+    } else if (key === "language") {
+      basic.languageEnabled = true;
+      basic.languageDealbreaker = q.isDealbreaker;
+      const firstAccepted = q.acceptedOptions?.[0] ?? "B2";
+      basic.languageMinLevel = firstAccepted.startsWith("C1")
+        ? "C1"
+        : firstAccepted === "B1"
+          ? "B1"
+          : firstAccepted === "A2"
+            ? "A2"
+            : "B2";
+      const matchHu = q.question.match(/beszélsz\s+(.+?)\s+nyelven/i);
+      const matchEn = q.question.match(/level in\s+(.+?)\?/i);
+      basic.languageName = (matchHu?.[1] ?? matchEn?.[1] ?? "").trim();
+    } else if (key === "office_days") {
+      basic.officeDaysEnabled = true;
+      basic.officeMinDays = q.minValue ?? 3;
+      basic.officeDaysDealbreaker = q.isDealbreaker;
+    } else if (key === "license") {
+      basic.licenseDealbreaker = q.isDealbreaker;
+      if (/(\bB\b|Category B|B kategóriás)/i.test(q.question)) {
+        basic.licenseMode = "B";
+      } else {
+        basic.licenseMode = "other";
+        const mHu = q.question.match(/érvényes\s+(.+?)\s+jogosítvány/i);
+        const mEn = q.question.match(/valid\s+(.+?)\s+driving license/i);
+        basic.licenseOther = (mHu?.[1] ?? mEn?.[1] ?? "").trim();
+      }
+    } else if (key === "clean_record") {
+      basic.cleanRecordEnabled = true;
+      basic.cleanRecordDealbreaker = q.isDealbreaker;
+    } else if (key === "salary_fit") {
+      basic.salaryFitEnabled = true;
+      basic.salaryFitDealbreaker = q.isDealbreaker;
+    } else if (custom.length < 3) {
+      custom.push(q);
+    }
+  }
+
+  return { basic, custom };
 }
 
 export interface ScreeningAnswer {

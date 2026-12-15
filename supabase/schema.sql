@@ -16,6 +16,10 @@ create table if not exists public.profiles (
   bio text default '',
   cv_path text,
   experience_history jsonb default '[]',
+  general_motivation text default '',
+  work_likes text default '',
+  work_dislikes text default '',
+  personality_profile jsonb,
   -- munkáltatói adatok
   company_name text default '',
   company_logo_text text default '',

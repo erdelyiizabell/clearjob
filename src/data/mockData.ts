@@ -1,4 +1,5 @@
 import type { ScreeningAnswer, ScreeningQuestion } from "../lib/screening";
+import type { PersonalityProfile } from "../lib/personality";
 
 export type ApplicationStatus =
   | "received"          // Beérkezett
@@ -129,7 +130,7 @@ export interface JobPosting {
   companyLogoText: string;
   location: string;
   workMode: "Távmunka" | "Hibrid" | "Irodai";
-  experienceLevel: "Junior" | "Medior" | "Senior" | "Lead";
+  experienceLevel?: "Junior" | "Medior" | "Senior" | "Lead";
   salaryRange: string;
   salaryMin: number;
   salaryMax: number;
@@ -172,6 +173,10 @@ export interface ApplicationItem {
   noShowReason?: string;
   candidateInternalWarning?: string;
   candidateCvPath?: string;
+  candidateGeneralMotivation?: string;
+  candidateWorkLikes?: string;
+  candidateWorkDislikes?: string;
+  candidatePersonalityProfile?: PersonalityProfile | null;
   screeningAnswers?: ScreeningAnswer[];
   timeline: {
     date: string;
@@ -214,6 +219,10 @@ export interface CandidateProfile {
     period: string;
     highlights: string;
   }[];
+  generalMotivation?: string;
+  workLikes?: string;
+  workDislikes?: string;
+  personalityProfile?: PersonalityProfile | null;
 }
 
 export const INITIAL_CANDIDATE_PROFILE: CandidateProfile = {
