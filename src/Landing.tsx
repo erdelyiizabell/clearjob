@@ -12,7 +12,6 @@ import {
   Globe2,
   Lock,
   ChevronDown,
-  Star,
   Menu,
   X,
 } from "lucide-react";
@@ -86,12 +85,6 @@ const T = {
       ["4.2 days", "Avg. time to first response"],
       ["+38%", "Offer acceptance rate"],
       ["12", "Countries hiring"],
-    ],
-    testiTitle: "Loved by both sides of hiring",
-    testimonials: [
-      ["For the first time, I actually knew where I stood with every application. It completely changed how I job hunt.", "Sarah M.", "Product Designer"],
-      ["Our response rate went to 100% and our employer brand has never been stronger. Candidates notice.", "David K.", "Head of Talent, SaaS scale-up"],
-      ["The AI screening saves our team hours every week without sacrificing a fair, human process.", "Elena R.", "HR Manager"],
     ],
     faqTitle: "Frequently asked questions",
     faqs: [
@@ -177,12 +170,6 @@ const T = {
       ["4,2 nap", "Átlagos idő az első válaszig"],
       ["+38%", "Ajánlatelfogadási arány"],
       ["12", "Ország, ahol toboroznak"],
-    ],
-    testiTitle: "A toborzás mindkét oldala szereti",
-    testimonials: [
-      ["Először tudtam pontosan, hol tartok minden jelentkezésemmel. Teljesen megváltoztatta, ahogy állást keresek.", "Sarah M.", "Termékdizájner"],
-      ["A válaszarányunk 100%-ra nőtt, a munkáltatói márkánk még sosem volt ilyen erős. A jelöltek ezt észreveszik.", "David K.", "Toborzási vezető, SaaS cég"],
-      ["Az AI-szűrés heti több órát spórol a csapatunknak, miközben a folyamat igazságos és emberi marad.", "Elena R.", "HR menedzser"],
     ],
     faqTitle: "Gyakran ismételt kérdések",
     faqs: [
@@ -463,50 +450,24 @@ export default function Landing({ onEnter }: Props) {
         </div>
       </section>
 
-      {/* Testimonials */}
-      <section className="border-t border-sage-border bg-sage-bg py-28">
-        <div className="mx-auto max-w-7xl px-6">
-          <h2 className="text-center text-4xl font-extrabold tracking-tight md:text-5xl">{t.testiTitle}</h2>
-          <div className="mt-16 grid gap-6 md:grid-cols-3">
-            {t.testimonials.map(([quote, name, role]) => (
-              <figure key={name} className="flex flex-col rounded-2xl border border-sage-border bg-white p-8">
-                <div className="flex gap-0.5 text-amber-500">
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <Star key={i} size={16} fill="currentColor" />
-                  ))}
-                </div>
-                <blockquote className="mt-5 flex-1 leading-relaxed text-sage-dark/80">“{quote}”</blockquote>
-                <figcaption className="mt-6 flex items-center gap-3">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-sage-mint font-bold">
-                    {name[0]}
-                  </span>
-                  <span>
-                    <span className="block font-semibold">{name}</span>
-                    <span className="block text-sm text-sage-dark/55">{role}</span>
-                  </span>
-                </figcaption>
-              </figure>
+      {/* FAQ */}
+      <section id="faq" className="scroll-mt-16 border-t border-sage-border py-28">
+        <div className="mx-auto max-w-3xl px-6">
+          <h2 className="text-center text-4xl font-extrabold tracking-tight md:text-5xl">{t.faqTitle}</h2>
+          <div className="mt-12 divide-y divide-sage-border border-y border-sage-border">
+            {t.faqs.map(([q, a], i) => (
+              <div key={q}>
+                <button
+                  onClick={() => setOpenFaq(openFaq === i ? null : i)}
+                  className="flex w-full items-center justify-between gap-4 py-5 text-left font-semibold"
+                >
+                  {q}
+                  <ChevronDown size={18} className={`shrink-0 transition ${openFaq === i ? "rotate-180" : ""}`} />
+                </button>
+                {openFaq === i && <p className="pb-5 text-sage-dark/65">{a}</p>}
+              </div>
             ))}
           </div>
-        </div>
-      </section>
-
-      {/* FAQ */}
-      <section id="faq" className="mx-auto max-w-3xl scroll-mt-16 px-6 py-28">
-        <h2 className="text-center text-4xl font-extrabold tracking-tight md:text-5xl">{t.faqTitle}</h2>
-        <div className="mt-12 divide-y divide-sage-border border-y border-sage-border">
-          {t.faqs.map(([q, a], i) => (
-            <div key={q}>
-              <button
-                onClick={() => setOpenFaq(openFaq === i ? null : i)}
-                className="flex w-full items-center justify-between gap-4 py-5 text-left font-semibold"
-              >
-                {q}
-                <ChevronDown size={18} className={`shrink-0 transition ${openFaq === i ? "rotate-180" : ""}`} />
-              </button>
-              {openFaq === i && <p className="pb-5 text-sage-dark/65">{a}</p>}
-            </div>
-          ))}
         </div>
       </section>
 
